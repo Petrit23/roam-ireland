@@ -12,6 +12,18 @@ alter table public.user_badges  enable row level security;
 alter table public.friendships  enable row level security;
 alter table public.reports      enable row level security;
 
+-- Explicit table privileges: don't rely on the project's "grant API access to new
+-- tables automatically" setting. RLS policies below then decide which ROWS each role sees.
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.counties, public.places, public.challenges, public.badges to anon, authenticated;
+grant select on public.profiles, public.checkins, public.user_badges, public.friendships, public.reports
+  to authenticated;
+grant insert on public.reports to authenticated;
+-- guests need the table privilege for place_list's "visited" check; RLS has no anon
+-- policy on checkins, so they still see zero rows
+grant select on public.checkins to anon;
+grant all on all tables in schema public to service_role;
+
 -- catalogue: readable by everyone (guests can browse)
 create policy counties_read   on public.counties   for select to anon, authenticated using (true);
 create policy places_read     on public.places     for select to anon, authenticated using (status = 'active');

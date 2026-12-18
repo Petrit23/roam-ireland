@@ -22,7 +22,5 @@ create function auth.uid() returns uuid language sql stable as $$
 $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
--- Supabase's default privileges: API roles get table access, RLS decides rows
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- Strictest case: NO automatic grants on new tables (Supabase's "Grant API access to
+-- new tables automatically" unticked). The migrations must grant everything they need.
