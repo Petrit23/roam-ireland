@@ -3,7 +3,9 @@ import { Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'r
 import { router, useFocusEffect } from 'expo-router';
 import { Button, Card, Chip } from '@/components/ui';
 import { deleteAccount, myProfile, updateProfile } from '@/lib/api';
+import { AppHeader } from '@/components/AppHeader';
 import { useSession } from '@/lib/session';
+import { useProgress } from '@/lib/useProgress';
 import { supabase } from '@/lib/supabase';
 import { colors, fonts, radius, spacing, type } from '@/lib/theme';
 import type { Profile } from '@/lib/types';
@@ -16,6 +18,7 @@ const VISIBILITY: { key: Profile['visibility']; label: string; help: string }[] 
 
 export default function ProfileScreen() {
   const { session } = useSession();
+  const progress = useProgress();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
@@ -31,9 +34,16 @@ export default function ProfileScreen() {
 
   if (!session) {
     return (
+      <View style={{ flex: 1 }}>
+      <AppHeader xp={progress?.xp ?? null} />
+      <View style={styles.titleWrap}>
+        <Text style={type.headlineLg}>Profile</Text>
+        <Text style={[type.bodyMd, { color: colors.onSurfaceVariant, marginTop: 2 }]}>Your name, privacy and account</Text>
+      </View>
       <View style={styles.pad}>
         <Button title="Sign in or create an account" onPress={() => router.push('/sign-in')} />
         <Credits />
+      </View>
       </View>
     );
   }
@@ -67,7 +77,13 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1 }}>
+      <AppHeader xp={progress?.xp ?? null} />
+      <ScrollView contentContainerStyle={[styles.pad, { paddingTop: 0 }]} keyboardShouldPersistTaps="handled">
+      <View style={styles.titleIn}>
+          <Text style={type.headlineLg}>Profile</Text>
+          <Text style={[type.bodyMd, { color: colors.onSurfaceVariant, marginTop: 2 }]}>Your name, privacy and account</Text>
+        </View>
       <Card style={{ marginTop: 0 }}>
         <Text style={type.titleMd}>Display name</Text>
         <TextInput
@@ -103,6 +119,7 @@ export default function ProfileScreen() {
       </View>
       <Credits />
     </ScrollView>
+    </View>
   );
 }
 
@@ -119,6 +136,8 @@ function Credits() {
 }
 
 const styles = StyleSheet.create({
+  titleIn: { paddingTop: spacing.sm, paddingBottom: spacing.md },
+  titleWrap: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.md },
   pad: { padding: spacing.page, paddingBottom: spacing.section + spacing.lg },
   meta: { color: colors.onSurfaceVariant, marginTop: spacing.sm },
   input: {

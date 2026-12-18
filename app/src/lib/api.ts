@@ -82,6 +82,22 @@ export async function uploadCheckInPhoto(localUri: string, userId: string, chall
   return path;
 }
 
+export type MyCheckin = { created_at: string; place_id: string; county_code: string; category: string };
+
+/** The player's accepted check-ins with each place's county + category (RLS: own rows only). */
+export async function myCheckins(): Promise<MyCheckin[]> {
+  const rows = unwrap(
+    await supabase
+      .from('checkins')
+      .select('created_at, place_id, places(county_code, category)')
+      .eq('status', 'accepted')
+      .order('created_at'),
+  ) as unknown as { created_at: string; place_id: string; places: { county_code: string; category: string } | null }[];
+  return rows
+    .filter((r) => r.places)
+    .map((r) => ({ created_at: r.created_at, place_id: r.place_id, county_code: r.places!.county_code, category: r.places!.category }));
+}
+
 export async function myProgress(): Promise<Progress> {
   return unwrap(await supabase.rpc('my_progress')) as Progress;
 }

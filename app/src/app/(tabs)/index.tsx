@@ -1,163 +1,229 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker } from 'react-native-maps';
+// Home, per Gavin's Stitch "Home" screen: greeting, passport progress, nearby challenge,
+// weekly mission, continue collection.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Button, Chip, Empty, Loading, Pill } from '@/components/ui';
-import { fetchPlaces } from '@/lib/api';
+import { AppHeader } from '@/components/AppHeader';
+import { CategoryArt } from '@/components/CategoryArt';
+import { Button, Card, Loading, Pill } from '@/components/ui';
+import { fetchChallenges, fetchPlaces, myCheckins, myProfile, type MyCheckin } from '@/lib/api';
+import { openDirections, quietFix } from '@/lib/geo';
 import { distanceM, getFix } from '@/lib/location';
-import { categoryColor, categoryLabel, colors, formatDistance, radius, spacing, type } from '@/lib/theme';
-import type { Category, Place } from '@/lib/types';
+import { useProgress } from '@/lib/useProgress';
+import { useSession } from '@/lib/session';
+import { categoryLabel, colors, formatDistance, radius, spacing, type } from '@/lib/theme';
+import type { Challenge, Place } from '@/lib/types';
 
-const IRELAND = { latitude: 53.4, longitude: -8.0, latitudeDelta: 4.6, longitudeDelta: 4.6 };
-const CATEGORIES: Category[] = ['coast', 'history', 'nature', 'culture'];
+const WEEKLY_TARGET = 2; // coastal check-ins this week
+const DIFFICULTY = ['Easy', 'Easy', 'Medium', 'Hard'];
 
-export default function Explore() {
+function startOfWeek(d = new Date()) {
+  const x = new Date(d);
+  const day = (x.getDay() + 6) % 7; // Monday = 0
+  x.setHours(0, 0, 0, 0);
+  x.setDate(x.getDate() - day);
+  return x;
+}
+
+export default function Home() {
+  const { session } = useSession();
+  const progress = useProgress();
   const [places, setPlaces] = useState<Place[] | null>(null);
-  const [mode, setMode] = useState<'map' | 'list'>('map');
-  const [category, setCategory] = useState<Category | null>(null);
+  const [mine, setMine] = useState<MyCheckin[]>([]);
+  const [name, setName] = useState<string | null>(null);
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
+  const [nearby, setNearby] = useState<{ place: Place; ch: Challenge | null } | null>(null);
   const [locating, setLocating] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       fetchPlaces().then(setPlaces).catch((e: Error) => Alert.alert('Could not load places', e.message));
-    }, []),
+      quietFix().then((f) => f && setMe(f));
+      if (session) {
+        myCheckins().then(setMine).catch(() => setMine([]));
+        myProfile(session.user.id).then((p) => setName(p.display_name.split(' ')[0])).catch(() => {});
+      } else {
+        setMine([]); setName(null);
+      }
+    }, [session]),
   );
 
-  const shown = useMemo(() => {
-    const list = (places ?? []).filter((p) => !category || p.category === category);
-    if (!me) return list;
-    return list
-      .map((p) => ({ p, d: distanceM(me.lat, me.lng, p.lat, p.lng) }))
-      .sort((a, b) => a.d - b.d)
-      .map((x) => x.p);
-  }, [places, category, me]);
+  // nearest place not yet visited (or the first one if we don't know where you are)
+  const pick = useMemo(() => {
+    const todo = (places ?? []).filter((p) => !p.visited);
+    if (!todo.length) return null;
+    if (!me) return { place: todo[0], d: null as number | null };
+    let best = todo[0]; let bd = Infinity;
+    for (const p of todo) { const d = distanceM(me.lat, me.lng, p.lat, p.lng); if (d < bd) { bd = d; best = p; } }
+    return { place: best, d: bd };
+  }, [places, me]);
 
-  async function nearMe() {
+  const pickId = pick?.place.id;
+  useEffect(() => {
+    if (!pick) { setNearby(null); return; }
+    let live = true;
+    fetchChallenges(pick.place.id)
+      .then((c) => live && setNearby({ place: pick.place, ch: c[0] ?? null }))
+      .catch(() => live && setNearby({ place: pick.place, ch: null }));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickId]);
+
+  async function locateMe() {
     setLocating(true);
-    try {
-      const fix = await getFix();
-      setMe({ lat: fix.lat, lng: fix.lng });
-      setMode('list');
-    } catch (e) {
-      Alert.alert('Location', (e as Error).message);
-    } finally {
-      setLocating(false);
-    }
+    try { const f = await getFix(); setMe({ lat: f.lat, lng: f.lng }); }
+    catch (e) { Alert.alert('Location', (e as Error).message); }
+    finally { setLocating(false); }
   }
 
-  // zoom the map to the places actually shown (falls back to all of Ireland)
-  const region = useMemo(() => regionFor(shown), [shown]);
+  if (!places) return <View style={{ flex: 1 }}><AppHeader xp={progress?.xp ?? null} /><Loading /></View>;
 
-  if (!places) return <Loading />;
-  const visited = places.filter((p) => p.visited).length;
+  // home area = county with the most live places (the pilot county)
+  const byCounty = new Map<string, { name: string; total: number; visited: number }>();
+  for (const p of places) {
+    const c = byCounty.get(p.county_code) ?? { name: p.county_name, total: 0, visited: 0 };
+    c.total += 1; if (p.visited) c.visited += 1;
+    byCounty.set(p.county_code, c);
+  }
+  const counties = [...byCounty.entries()].sort((a, b) => b[1].total - a[1].total);
+  const homeArea = counties[0]?.[1].name;
+  const stampedCount = progress?.counties.length ?? 0;
+  const nextCounty = counties.find(([code]) => !progress?.counties.includes(code))?.[1].name;
+  const weekly = mine.filter((c) => c.category === 'coast' && new Date(c.created_at) >= startOfWeek()).length;
+  const collection = [...counties].sort((a, b) => b[1].visited - a[1].visited || b[1].total - a[1].total)[0];
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={styles.header}>
-        <Text style={type.bodyMd}>
-          <Text style={{ color: colors.onSurfaceVariant }}>Places to discover · </Text>
-          <Text style={type.mono}>{visited} / {places.length}</Text>
-          <Text style={{ color: colors.onSurfaceVariant }}> visited</Text>
-        </Text>
-      </View>
-      <View style={styles.chips}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <Chip label="All" active={!category} onPress={() => setCategory(null)} />
-          {CATEGORIES.map((c) => (
-            <Chip key={c} label={categoryLabel[c]} active={category === c} onPress={() => setCategory(c)} />
-          ))}
-        </ScrollView>
-      </View>
-      <View style={styles.toggleRow}>
-        <View style={styles.segment}>
-          {(['map', 'list'] as const).map((m) => (
-            <Pressable
-              key={m}
-              accessibilityRole="button"
-              accessibilityState={{ selected: mode === m }}
-              onPress={() => setMode(m)}
-              style={[styles.segBtn, mode === m && styles.segOn]}
-            >
-              <Text style={[type.labelLg, { color: mode === m ? colors.onPrimary : colors.onSurface }]}>
-                {m === 'map' ? 'Map' : 'List'}
-              </Text>
-            </Pressable>
-          ))}
+      <AppHeader xp={progress?.xp ?? null} />
+      <ScrollView contentContainerStyle={styles.pad}>
+        {/* greeting + Finn */}
+        <View style={styles.greetRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={type.displayLg}>{name ? `Ready to roam, ${name}?` : 'Ready to roam?'}</Text>
+            <Text style={[type.bodyMd, styles.muted]}>
+              {progress ? `Level ${progress.level} explorer` : 'Explore Ireland one place at a time'}{homeArea ? ` · Co. ${homeArea}` : ''}
+            </Text>
+          </View>
+          <View style={styles.finn} accessibilityLabel="Finn the hare (placeholder)">
+            <Text style={{ fontSize: 34 }}>🐇</Text>
+          </View>
         </View>
-        <View style={{ flex: 1 }} />
-        <Button title={me ? 'Refresh' : 'Near me'} icon="📍" kind="outline" size="sm" onPress={nearMe} busy={locating} />
-      </View>
 
-      {shown.length === 0 ? (
-        <Empty text="No places here yet. New ones are added every week." />
-      ) : mode === 'map' ? (
-        <MapView key={category ?? 'all'} style={{ flex: 1 }} initialRegion={region} showsUserLocation={!!me}>
-          {shown.map((p) => (
-            <Marker
-              key={p.id}
-              coordinate={{ latitude: p.lat, longitude: p.lng }}
-              title={p.name}
-              description={`${categoryLabel[p.category]} · Co. ${p.county_name}${p.visited ? ' · ✓ visited' : ''}`}
-              pinColor={p.visited ? colors.success : categoryColor[p.category]}
-              tracksViewChanges={false}
-              onCalloutPress={() => router.push(`/place/${p.id}`)}
-            />
-          ))}
-        </MapView>
-      ) : (
-        <FlatList
-          data={shown}
-          keyExtractor={(p) => p.id}
-          contentContainerStyle={{ padding: spacing.page, paddingTop: 0 }}
-          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push(`/place/${item.id}`)}
-              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceLow }]}
-            >
-              <View style={[styles.dot, { backgroundColor: item.visited ? colors.success : categoryColor[item.category] }]}>
-                {item.visited && <Text style={{ color: colors.white, fontSize: 12 }}>✓</Text>}
+        {/* passport */}
+        <Pressable accessibilityRole="button" onPress={() => router.push(session ? '/passport' : '/sign-in')}>
+          <Card tone="low" style={{ marginTop: spacing.lg }}>
+            <View style={styles.rowBetween}>
+              <View style={styles.rowGap}>
+                <Ionicons name="book" size={18} color={colors.primary} />
+                <Text style={type.titleMd}>32-County Passport</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={type.titleMd} numberOfLines={1}>{item.name}</Text>
-                <Text style={[type.bodyMd, { color: colors.onSurfaceVariant }]}>
-                  {categoryLabel[item.category]} · Co. {item.county_name}
+              <Text style={type.mono}>{stampedCount} / 32</Text>
+            </View>
+            <View style={styles.track}><View style={[styles.fill, { width: `${(stampedCount / 32) * 100}%` }]} /></View>
+            <Text style={[type.labelMd, styles.muted]}>
+              {session ? (nextCounty ? `Next up: one check-in in Co. ${nextCounty} earns a stamp.` : 'Every live county stamped. Nice!') : 'Sign in to start collecting county stamps.'}
+            </Text>
+          </Card>
+        </Pressable>
+
+        {/* nearby challenge */}
+        <View style={[styles.rowBetween, styles.section]}>
+          <Text style={type.headlineMd}>Nearby challenge</Text>
+          {pick?.d != null && <Text style={[type.mono, styles.muted]}>{formatDistance(pick.d)} away</Text>}
+        </View>
+        {nearby ? (
+          <Card style={styles.challenge}>
+            <View>
+              <CategoryArt category={nearby.place.category} imageUrl={nearby.place.image_url} style={styles.hero} iconSize={56} />
+              <View style={[styles.heroTag, { left: spacing.md }]}>
+                <Text style={type.labelMd}>{categoryLabel[nearby.place.category]} · {DIFFICULTY[nearby.ch?.difficulty ?? 1]}</Text>
+              </View>
+              {nearby.ch && <View style={[styles.heroXp, { right: spacing.md }]}><Text style={[type.mono, { color: colors.white }]}>+{nearby.ch.xp} XP</Text></View>}
+            </View>
+            <View style={{ padding: spacing.lg }}>
+              <Text style={type.titleLg}>{nearby.ch?.title ?? nearby.place.name}</Text>
+              <Text style={[type.labelMd, styles.muted]}>{nearby.place.name}, Co. {nearby.place.county_name}</Text>
+              {!!nearby.ch?.task && <Text style={[type.bodyMd, styles.muted, { marginTop: spacing.sm }]}>{nearby.ch.task}</Text>}
+              <View style={[styles.rowGap, { marginTop: spacing.md }]}>
+                <View style={{ flex: 1 }}>
+                  <Button title="Start challenge" icon="📍" onPress={() => router.push(`/place/${nearby.place.id}`)} />
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Directions"
+                  onPress={() => openDirections(nearby.place.lat, nearby.place.lng, nearby.place.name)}
+                  style={styles.iconBtn}
+                >
+                  <Ionicons name="navigate-outline" size={22} color={colors.primary} />
+                </Pressable>
+              </View>
+              {!me && (
+                <Text style={[type.labelLg, styles.link]} onPress={locateMe}>
+                  {locating ? 'Finding you…' : 'Use my location to find the closest one →'}
                 </Text>
-              </View>
-              {me && <Pill tone="neutral" text={formatDistance(distanceM(me.lat, me.lng, item.lat, item.lng))} />}
+              )}
+            </View>
+          </Card>
+        ) : (
+          <Card><Text style={[type.bodyMd, styles.muted]}>You've visited every live place. New ones are added every week.</Text></Card>
+        )}
+
+        {/* weekly mission */}
+        <Text style={[type.headlineMd, styles.section]}>Weekly mission</Text>
+        <Card>
+          <View style={styles.rowBetween}>
+            <Text style={type.titleMd}>Coastal horizon</Text>
+            <Pill tone="amber" text={`${Math.min(weekly, WEEKLY_TARGET)} / ${WEEKLY_TARGET}`} />
+          </View>
+          <Text style={[type.labelMd, styles.muted]}>Ends Sunday</Text>
+          <Text style={[type.bodyMd, styles.muted, { marginTop: spacing.sm }]}>
+            {weekly >= WEEKLY_TARGET
+              ? 'Mission complete. See you at the coast next week!'
+              : `Check in at ${WEEKLY_TARGET} coastal spots this week.${weekly ? ` ${WEEKLY_TARGET - weekly} more to go.` : ''}`}
+          </Text>
+          <View style={{ alignItems: 'flex-end', marginTop: spacing.md }}>
+            <Button title="Find coastal spots" kind="outline" size="sm" onPress={() => router.push('/explore?category=coast')} />
+          </View>
+        </Card>
+
+        {/* continue collection */}
+        {collection && (
+          <>
+            <Text style={[type.headlineMd, styles.section]}>Continue collection</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.push(`/explore?county=${collection[0]}`)}>
+              <Card style={styles.collection}>
+                <CategoryArt category="history" style={styles.thumb} iconSize={24} />
+                <View style={{ flex: 1 }}>
+                  <Text style={type.titleMd}>Co. {collection[1].name} places</Text>
+                  <Text style={[type.bodyMd, styles.muted]}>{collection[1].visited} of {collection[1].total} places stamped</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.onSurfaceVariant} />
+              </Card>
             </Pressable>
-          )}
-        />
-      )}
+          </>
+        )}
+      </ScrollView>
     </View>
   );
 }
 
-function regionFor(list: Place[]) {
-  if (list.length === 0) return IRELAND;
-  const lats = list.map((p) => p.lat);
-  const lngs = list.map((p) => p.lng);
-  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
-  return {
-    latitude: (minLat + maxLat) / 2,
-    longitude: (minLng + maxLng) / 2,
-    latitudeDelta: Math.max((maxLat - minLat) * 1.3, 0.05),
-    longitudeDelta: Math.max((maxLng - minLng) * 1.3, 0.05),
-  };
-}
-
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: spacing.page, paddingTop: spacing.sm },
-  chips: { paddingHorizontal: spacing.page, paddingTop: spacing.md },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.page, gap: spacing.sm },
-  segment: { flexDirection: 'row', backgroundColor: colors.surfaceHigh, borderRadius: radius.full, padding: 4 },
-  segBtn: { paddingHorizontal: spacing.lg, minHeight: 40, justifyContent: 'center', borderRadius: radius.full },
-  segOn: { backgroundColor: colors.primary },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surfaceLowest,
-    padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant, minHeight: 64,
-  },
-  dot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  pad: { paddingHorizontal: spacing.page, paddingBottom: spacing.section + spacing.lg },
+  muted: { color: colors.onSurfaceVariant, marginTop: spacing.xs },
+  greetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
+  finn: { width: 68, height: 68, borderRadius: 34, backgroundColor: colors.surfaceHigh, alignItems: 'center', justifyContent: 'center' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rowGap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  section: { marginTop: spacing.xl, marginBottom: spacing.md },
+  track: { height: 8, backgroundColor: colors.surfaceHighest, borderRadius: radius.full, marginTop: spacing.md, marginBottom: spacing.sm, overflow: 'hidden' },
+  fill: { height: 8, backgroundColor: colors.primary, borderRadius: radius.full },
+  challenge: { padding: 0, overflow: 'hidden' },
+  hero: { height: 170, width: '100%' },
+  heroTag: { position: 'absolute', top: spacing.md, backgroundColor: 'rgba(255,255,255,0.92)', paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.full },
+  heroXp: { position: 'absolute', top: spacing.md, backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.full },
+  iconBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.outlineVariant, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceLowest },
+  link: { color: colors.primary, marginTop: spacing.md },
+  collection: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  thumb: { width: 56, height: 56, borderRadius: radius.default },
 });

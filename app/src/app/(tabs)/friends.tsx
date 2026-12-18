@@ -4,12 +4,15 @@ import { router, useFocusEffect } from 'expo-router';
 import { Button, Card, Pill, SectionTitle } from '@/components/ui';
 import { addFriend, incomingRequests, leaderboard, myProfile, respondToRequest } from '@/lib/api';
 import { describeError } from '@/lib/messages';
+import { AppHeader } from '@/components/AppHeader';
 import { useSession } from '@/lib/session';
+import { useProgress } from '@/lib/useProgress';
 import { colors, fonts, formatXp, radius, spacing, type } from '@/lib/theme';
 import type { LeaderboardRow } from '@/lib/types';
 
 export default function Friends() {
   const { session } = useSession();
+  const progress = useProgress();
   const [code, setCode] = useState('');
   const [myCode, setMyCode] = useState('');
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
@@ -26,9 +29,16 @@ export default function Friends() {
 
   if (!session) {
     return (
+      <View style={{ flex: 1 }}>
+      <AppHeader xp={progress?.xp ?? null} />
+      <View style={styles.titleWrap}>
+        <Text style={type.headlineLg}>Friends</Text>
+        <Text style={[type.bodyMd, { color: colors.onSurfaceVariant, marginTop: 2 }]}>Compare progress with your crew</Text>
+      </View>
       <View style={styles.pad}>
         <Text style={type.bodyLg}>Sign in to add friends and compare progress.</Text>
         <View style={{ marginTop: spacing.lg }}><Button title="Sign in" onPress={() => router.push('/sign-in')} /></View>
+      </View>
       </View>
     );
   }
@@ -58,7 +68,13 @@ export default function Friends() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1 }}>
+      <AppHeader xp={progress?.xp ?? null} />
+      <ScrollView contentContainerStyle={[styles.pad, { paddingTop: 0 }]} keyboardShouldPersistTaps="handled">
+      <View style={styles.titleIn}>
+          <Text style={type.headlineLg}>Friends</Text>
+          <Text style={[type.bodyMd, { color: colors.onSurfaceVariant, marginTop: 2 }]}>Compare progress with your crew</Text>
+        </View>
       <Card tone="primary">
         <Text style={[type.labelMd, { color: colors.onPrimaryContainer }]}>YOUR FRIEND CODE</Text>
         <Text selectable style={styles.code}>{myCode || '…'}</Text>
@@ -110,10 +126,13 @@ export default function Friends() {
         </Card>
       ))}
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  titleIn: { paddingTop: spacing.sm, paddingBottom: spacing.md },
+  titleWrap: { paddingHorizontal: spacing.page, paddingTop: spacing.sm, paddingBottom: spacing.md },
   pad: { padding: spacing.page, paddingBottom: spacing.section + spacing.lg },
   code: { fontFamily: fonts.mono, fontSize: 30, lineHeight: 38, letterSpacing: 4, color: colors.white, marginVertical: spacing.sm },
   input: {
