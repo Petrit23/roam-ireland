@@ -1,12 +1,14 @@
-import { Text, type ColorValue } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import type { ComponentProps } from 'react';
+import type { ColorValue } from 'react-native';
 import { Tabs } from 'expo-router/js-tabs';
 import { colors, fonts } from '@/lib/theme';
 
-const icon = (glyph: string) => ({ color }: { color: ColorValue }) => (
-  <Text style={{ fontSize: 20, color }} accessibilityElementsHidden importantForAccessibility="no">
-    {glyph}
-  </Text>
-);
+type IconName = ComponentProps<typeof Ionicons>['name'];
+const icon = (outline: IconName, filled: IconName) =>
+  ({ color, focused }: { color: ColorValue; focused: boolean }) => (
+    <Ionicons name={focused ? filled : outline} size={24} color={typeof color === 'string' ? color : colors.onSurfaceVariant} />
+  );
 
 export default function TabsLayout() {
   return (
@@ -22,10 +24,10 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Explore', tabBarIcon: icon('🧭') }} />
-      <Tabs.Screen name="passport" options={{ title: 'Passport', tabBarIcon: icon('📕') }} />
-      <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: icon('👥') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('👤') }} />
+      <Tabs.Screen name="index" options={{ title: 'Explore', tabBarIcon: icon('compass-outline', 'compass') }} />
+      <Tabs.Screen name="passport" options={{ title: 'Passport', tabBarIcon: icon('book-outline', 'book') }} />
+      <Tabs.Screen name="friends" options={{ title: 'Friends', tabBarIcon: icon('people-outline', 'people') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person-circle-outline', 'person-circle') }} />
     </Tabs>
   );
 }

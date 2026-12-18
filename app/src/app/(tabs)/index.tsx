@@ -46,6 +46,9 @@ export default function Explore() {
     }
   }
 
+  // zoom the map to the places actually shown (falls back to all of Ireland)
+  const region = useMemo(() => regionFor(shown), [shown]);
+
   if (!places) return <Loading />;
   const visited = places.filter((p) => p.visited).length;
 
@@ -83,13 +86,13 @@ export default function Explore() {
           ))}
         </View>
         <View style={{ flex: 1 }} />
-        <Button title={me ? 'Refresh' : 'Near me'} icon="📍" kind="outline" onPress={nearMe} busy={locating} />
+        <Button title={me ? 'Refresh' : 'Near me'} icon="📍" kind="outline" size="sm" onPress={nearMe} busy={locating} />
       </View>
 
       {shown.length === 0 ? (
         <Empty text="No places here yet. New ones are added every week." />
       ) : mode === 'map' ? (
-        <MapView style={{ flex: 1 }} initialRegion={IRELAND} showsUserLocation={!!me}>
+        <MapView key={category ?? 'all'} style={{ flex: 1 }} initialRegion={region} showsUserLocation={!!me}>
           {shown.map((p) => (
             <Marker
               key={p.id}
@@ -130,6 +133,19 @@ export default function Explore() {
       )}
     </View>
   );
+}
+
+function regionFor(list: Place[]) {
+  if (list.length === 0) return IRELAND;
+  const lats = list.map((p) => p.lat);
+  const lngs = list.map((p) => p.lng);
+  const [minLat, maxLat, minLng, maxLng] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
+  return {
+    latitude: (minLat + maxLat) / 2,
+    longitude: (minLng + maxLng) / 2,
+    latitudeDelta: Math.max((maxLat - minLat) * 1.3, 0.05),
+    longitudeDelta: Math.max((maxLng - minLng) * 1.3, 0.05),
+  };
 }
 
 const styles = StyleSheet.create({

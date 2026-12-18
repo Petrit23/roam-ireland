@@ -7,8 +7,8 @@ import { colors, minTap, radius, spacing, type } from '@/lib/theme';
 type Kind = 'primary' | 'secondary' | 'outline' | 'danger';
 
 /** Pill-shaped action button (design system: button-primary). */
-export function Button({ title, onPress, kind = 'primary', disabled, busy, icon }: {
-  title: string; onPress: () => void; kind?: Kind; disabled?: boolean; busy?: boolean; icon?: string;
+export function Button({ title, onPress, kind = 'primary', disabled, busy, icon, size = 'md' }: {
+  title: string; onPress: () => void; kind?: Kind; disabled?: boolean; busy?: boolean; icon?: string; size?: 'md' | 'sm';
 }) {
   const s = buttonColors[kind];
   return (
@@ -19,6 +19,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon 
       disabled={disabled || busy}
       style={({ pressed }) => [
         styles.btn,
+        size === 'sm' && styles.btnSm,
         { backgroundColor: s.bg, borderColor: s.border },
         pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
         (disabled || busy) && { opacity: 0.5 },
@@ -27,7 +28,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, busy, icon 
       {busy ? (
         <ActivityIndicator color={s.fg} />
       ) : (
-        <Text style={[type.labelLg, { color: s.fg, fontSize: 16 }]}>{icon ? `${icon}  ` : ''}{title}</Text>
+        <Text style={[type.labelLg, { color: s.fg, fontSize: size === 'sm' ? 14 : 16 }]}>{icon ? `${icon}  ` : ''}{title}</Text>
       )}
     </Pressable>
   );
@@ -107,6 +108,7 @@ const styles = StyleSheet.create({
     minHeight: 52, borderRadius: radius.full, borderWidth: 1, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: spacing.xl, flexDirection: 'row',
   },
+  btnSm: { minHeight: 40, paddingHorizontal: spacing.lg },
   card: { borderRadius: radius.lg, padding: spacing.lg, borderWidth: 1 },
   chip: {
     minHeight: minTap - 4, justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.full,
