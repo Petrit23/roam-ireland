@@ -14,7 +14,7 @@ What it does
   county's places live for a pilot (still check them!)
 - one default GPS challenge per place
 
-Usage: python3 import_failte.py attractions.csv [--activate kerry] > seed/02_places.sql
+Usage: python3 import_failte.py attractions.csv [--activate kerry] [--only-active] > seed/02_places.sql
 Standard library only. Run with: python3 -I tools/import_failte.py ...
 """
 import argparse, csv, hashlib, sys
@@ -69,6 +69,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
     ap.add_argument("--activate", action="append", default=[], help="county code to make active")
+    ap.add_argument("--only-active", action="store_true", help="output only the activated counties (smaller file)")
     a = ap.parse_args()
     activate = {c.lower() for c in a.activate}
     bad = activate - COUNTIES
@@ -102,6 +103,8 @@ def main():
             cat, radius = cls
             ref = hashlib.sha1(f"{name}|{lat:.6f}|{lng:.6f}".encode()).hexdigest()[:16]
             status = "active" if county in activate else "under_review"
+            if a.only_active and status != "active":
+                continue
             url = (r.get("Url") or "").strip() or None
             out.append((name[:120], county, cat, lat, lng, radius, url, ref, status))
             stats["kept"] += 1
