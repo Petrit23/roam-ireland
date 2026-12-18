@@ -5,7 +5,7 @@ import { Button, Card, Chip } from '@/components/ui';
 import { deleteAccount, myProfile, updateProfile } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { colors } from '@/lib/theme';
+import { colors, fonts, radius, spacing, type } from '@/lib/theme';
 import type { Profile } from '@/lib/types';
 
 const VISIBILITY: { key: Profile['visibility']; label: string; help: string }[] = [
@@ -68,12 +68,13 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
-      <Card>
-        <Text style={styles.h}>Display name</Text>
+      <Card style={{ marginTop: 0 }}>
+        <Text style={type.titleMd}>Display name</Text>
         <TextInput
           value={name}
           onChangeText={setName}
           maxLength={30}
+          placeholderTextColor={colors.outline}
           style={styles.input}
           accessibilityLabel="Display name"
         />
@@ -86,18 +87,18 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={{ marginTop: 12 }}>
-        <Text style={styles.h}>Who can see me</Text>
-        <View style={{ flexDirection: 'row', marginTop: 10 }}>
+        <Text style={type.titleMd}>Who can see me</Text>
+        <View style={{ flexDirection: 'row', marginTop: spacing.md }}>
           {VISIBILITY.map((v) => (
             <Chip key={v.key} label={v.label} active={profile?.visibility === v.key} onPress={() => save({ visibility: v.key })} />
           ))}
         </View>
-        <Text style={styles.meta}>{VISIBILITY.find((v) => v.key === profile?.visibility)?.help}</Text>
-        <Text style={styles.meta}>Your live location is never shown to anyone.</Text>
+        <Text style={[type.bodyMd, styles.meta]}>{VISIBILITY.find((v) => v.key === profile?.visibility)?.help}</Text>
+        <Text style={[type.bodyMd, styles.meta]}>🔒 Your live location is never shown to anyone.</Text>
       </Card>
 
-      <View style={{ marginTop: 24, gap: 10 }}>
-        <Button title="Sign out" kind="secondary" onPress={() => supabase.auth.signOut()} />
+      <View style={{ marginTop: spacing.xl, gap: spacing.md }}>
+        <Button title="Sign out" kind="outline" onPress={() => supabase.auth.signOut()} />
         <Button title="Delete account" kind="danger" onPress={confirmDelete} />
       </View>
       <Credits />
@@ -107,7 +108,7 @@ export default function ProfileScreen() {
 
 function Credits() {
   return (
-    <Text style={styles.credit}>
+    <Text style={[type.labelSm, styles.credit]}>
       Place data: Fáilte Ireland, licensed under{' '}
       <Text style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL('https://creativecommons.org/licenses/by/4.0/')}>
         CC BY 4.0
@@ -118,9 +119,11 @@ function Credits() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 40 },
-  h: { fontSize: 17, fontWeight: '800', color: colors.ink },
-  meta: { color: colors.muted, marginTop: 8, fontSize: 13 },
-  input: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, fontSize: 16, marginVertical: 10, backgroundColor: colors.white },
-  credit: { color: colors.muted, fontSize: 12, marginTop: 28, textAlign: 'center' },
+  pad: { padding: spacing.page, paddingBottom: spacing.section + spacing.lg },
+  meta: { color: colors.onSurfaceVariant, marginTop: spacing.sm },
+  input: {
+    borderWidth: 1, borderColor: colors.outlineVariant, borderRadius: radius.default, paddingHorizontal: spacing.lg,
+    minHeight: 48, fontSize: 16, fontFamily: fonts.body, marginVertical: spacing.md, backgroundColor: colors.surfaceLowest, color: colors.onSurface,
+  },
+  credit: { color: colors.outline, marginTop: spacing.section, textAlign: 'center' },
 });

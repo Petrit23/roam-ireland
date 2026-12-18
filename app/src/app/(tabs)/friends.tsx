@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { Button, Card } from '@/components/ui';
+import { Button, Card, Pill, SectionTitle } from '@/components/ui';
 import { addFriend, incomingRequests, leaderboard, myProfile, respondToRequest } from '@/lib/api';
 import { describeError } from '@/lib/messages';
 import { useSession } from '@/lib/session';
-import { colors } from '@/lib/theme';
+import { colors, fonts, formatXp, radius, spacing, type } from '@/lib/theme';
 import type { LeaderboardRow } from '@/lib/types';
 
 export default function Friends() {
@@ -27,8 +27,8 @@ export default function Friends() {
   if (!session) {
     return (
       <View style={styles.pad}>
-        <Text style={styles.body}>Sign in to add friends and compare progress.</Text>
-        <View style={{ marginTop: 16 }}><Button title="Sign in" onPress={() => router.push('/sign-in')} /></View>
+        <Text style={type.bodyLg}>Sign in to add friends and compare progress.</Text>
+        <View style={{ marginTop: spacing.lg }}><Button title="Sign in" onPress={() => router.push('/sign-in')} /></View>
       </View>
     );
   }
@@ -59,47 +59,54 @@ export default function Friends() {
 
   return (
     <ScrollView contentContainerStyle={styles.pad} keyboardShouldPersistTaps="handled">
-      <Card>
-        <Text style={styles.h}>Your friend code</Text>
+      <Card tone="primary">
+        <Text style={[type.labelMd, { color: colors.onPrimaryContainer }]}>YOUR FRIEND CODE</Text>
         <Text selectable style={styles.code}>{myCode || '…'}</Text>
-        <Text style={styles.meta}>Share it so friends can add you.</Text>
+        <Text style={[type.bodyMd, { color: colors.onPrimaryContainer }]}>Share it so friends can add you.</Text>
       </Card>
 
-      <Card style={{ marginTop: 12 }}>
-        <Text style={styles.h}>Add a friend</Text>
+      <Card style={{ marginTop: spacing.md }}>
+        <Text style={type.titleMd}>Add a friend</Text>
         <TextInput
           value={code}
           onChangeText={setCode}
           placeholder="Friend code"
+          placeholderTextColor={colors.outline}
           autoCapitalize="characters"
           autoCorrect={false}
           style={styles.input}
           accessibilityLabel="Friend code"
         />
-        <Button title="Add" onPress={add} busy={busy} />
+        <Button title="Add friend" onPress={add} busy={busy} />
       </Card>
 
       {requests.length > 0 && (
-        <Card style={{ marginTop: 12 }}>
-          <Text style={styles.h}>Friend requests</Text>
+        <Card style={{ marginTop: spacing.md }}>
+          <Text style={type.titleMd}>Friend requests</Text>
           {requests.map((r) => (
             <View key={r.requester} style={styles.reqRow}>
-              <Text style={[styles.body, { flex: 1 }]}>{r.display_name}</Text>
-              <View style={{ width: 96 }}><Button title="Accept" onPress={() => respond(r.requester, true)} /></View>
-              <View style={{ width: 8 }} />
-              <View style={{ width: 96 }}><Button title="Decline" kind="secondary" onPress={() => respond(r.requester, false)} /></View>
+              <Text style={[type.bodyLg, { flex: 1 }]}>{r.display_name}</Text>
+              <View style={{ width: 104 }}><Button title="Accept" onPress={() => respond(r.requester, true)} /></View>
+              <View style={{ width: spacing.sm }} />
+              <View style={{ width: 104 }}><Button title="Decline" kind="outline" onPress={() => respond(r.requester, false)} /></View>
             </View>
           ))}
         </Card>
       )}
 
-      <Text style={[styles.h, { marginTop: 20 }]}>Leaderboard</Text>
+      <SectionTitle>Leaderboard</SectionTitle>
       {rows.map((r, i) => (
-        <Card key={r.user_id} style={[{ marginTop: 8 }, r.is_me ? { borderColor: colors.green, borderWidth: 2 } : {}]}>
-          <Text style={styles.body}>
-            <Text style={{ fontWeight: '800' }}>#{i + 1} {r.display_name}{r.is_me ? ' (you)' : ''}</Text>
-          </Text>
-          <Text style={styles.meta}>Level {r.level} · {r.xp} XP · {r.places} places · {r.counties} counties</Text>
+        <Card key={r.user_id} style={[styles.lbRow, r.is_me && { borderColor: colors.primary, borderWidth: 2 }]}>
+          <View style={[styles.rank, i === 0 && { backgroundColor: colors.secondaryContainer }]}>
+            <Text style={[type.mono, { color: i === 0 ? colors.onSecondaryContainer : colors.onSurface }]}>{i + 1}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={type.titleMd}>{r.display_name}{r.is_me ? ' (you)' : ''}</Text>
+            <Text style={[type.bodyMd, { color: colors.onSurfaceVariant }]}>
+              Level {r.level} · {r.counties} / 32 counties · {r.places} places
+            </Text>
+          </View>
+          <Pill tone="amber" text={formatXp(Number(r.xp))} />
         </Card>
       ))}
     </ScrollView>
@@ -107,11 +114,13 @@ export default function Friends() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: 16, paddingBottom: 40 },
-  h: { fontSize: 17, fontWeight: '800', color: colors.ink },
-  body: { fontSize: 15, color: colors.ink },
-  meta: { color: colors.muted, marginTop: 4, fontSize: 13 },
-  code: { fontSize: 28, fontWeight: '800', letterSpacing: 3, color: colors.green, marginTop: 6 },
-  input: { borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: 12, fontSize: 16, marginVertical: 10, backgroundColor: colors.white },
-  reqRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
+  pad: { padding: spacing.page, paddingBottom: spacing.section + spacing.lg },
+  code: { fontFamily: fonts.mono, fontSize: 30, lineHeight: 38, letterSpacing: 4, color: colors.white, marginVertical: spacing.sm },
+  input: {
+    borderWidth: 1, borderColor: colors.outlineVariant, borderRadius: radius.default, paddingHorizontal: spacing.lg,
+    minHeight: 48, fontSize: 16, fontFamily: fonts.mono, marginVertical: spacing.md, backgroundColor: colors.surfaceLowest, color: colors.onSurface,
+  },
+  reqRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md },
+  lbRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.sm },
+  rank: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
 });

@@ -2,10 +2,10 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { router, useFocusEffect } from 'expo-router';
-import { Button, Chip, Empty, Loading } from '@/components/ui';
+import { Button, Chip, Empty, Loading, Pill } from '@/components/ui';
 import { fetchPlaces } from '@/lib/api';
 import { distanceM, getFix } from '@/lib/location';
-import { categoryLabel, colors } from '@/lib/theme';
+import { categoryColor, categoryLabel, colors, formatDistance, radius, spacing, type } from '@/lib/theme';
 import type { Category, Place } from '@/lib/types';
 
 const IRELAND = { latitude: 53.4, longitude: -8.0, latitudeDelta: 4.6, longitudeDelta: 4.6 };
@@ -47,11 +47,19 @@ export default function Explore() {
   }
 
   if (!places) return <Loading />;
+  const visited = places.filter((p) => p.visited).length;
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={styles.bar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+      <View style={styles.header}>
+        <Text style={type.bodyMd}>
+          <Text style={{ color: colors.onSurfaceVariant }}>Places to discover · </Text>
+          <Text style={type.mono}>{visited} / {places.length}</Text>
+          <Text style={{ color: colors.onSurfaceVariant }}> visited</Text>
+        </Text>
+      </View>
+      <View style={styles.chips}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Chip label="All" active={!category} onPress={() => setCategory(null)} />
           {CATEGORIES.map((c) => (
             <Chip key={c} label={categoryLabel[c]} active={category === c} onPress={() => setCategory(c)} />
@@ -59,10 +67,23 @@ export default function Explore() {
         </ScrollView>
       </View>
       <View style={styles.toggleRow}>
-        <Chip label="Map" active={mode === 'map'} onPress={() => setMode('map')} />
-        <Chip label="List" active={mode === 'list'} onPress={() => setMode('list')} />
+        <View style={styles.segment}>
+          {(['map', 'list'] as const).map((m) => (
+            <Pressable
+              key={m}
+              accessibilityRole="button"
+              accessibilityState={{ selected: mode === m }}
+              onPress={() => setMode(m)}
+              style={[styles.segBtn, mode === m && styles.segOn]}
+            >
+              <Text style={[type.labelLg, { color: mode === m ? colors.onPrimary : colors.onSurface }]}>
+                {m === 'map' ? 'Map' : 'List'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
         <View style={{ flex: 1 }} />
-        <Button title={me ? 'Refresh location' : 'Near me'} kind="secondary" onPress={nearMe} busy={locating} />
+        <Button title={me ? 'Refresh' : 'Near me'} icon="📍" kind="outline" onPress={nearMe} busy={locating} />
       </View>
 
       {shown.length === 0 ? (
@@ -74,8 +95,8 @@ export default function Explore() {
               key={p.id}
               coordinate={{ latitude: p.lat, longitude: p.lng }}
               title={p.name}
-              description={`${categoryLabel[p.category]} · ${p.county_name}${p.visited ? ' · ✓ visited' : ''}`}
-              pinColor={p.visited ? colors.greenLight : colors.amber}
+              description={`${categoryLabel[p.category]} · Co. ${p.county_name}${p.visited ? ' · ✓ visited' : ''}`}
+              pinColor={p.visited ? colors.success : categoryColor[p.category]}
               tracksViewChanges={false}
               onCalloutPress={() => router.push(`/place/${p.id}`)}
             />
@@ -85,22 +106,24 @@ export default function Explore() {
         <FlatList
           data={shown}
           keyExtractor={(p) => p.id}
-          contentContainerStyle={{ padding: 12 }}
-          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          contentContainerStyle={{ padding: spacing.page, paddingTop: 0 }}
+          ItemSeparatorComponent={() => <View style={{ height: spacing.sm }} />}
           renderItem={({ item }) => (
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push(`/place/${item.id}`)}
-              style={styles.row}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceLow }]}
             >
+              <View style={[styles.dot, { backgroundColor: item.visited ? colors.success : categoryColor[item.category] }]}>
+                {item.visited && <Text style={{ color: colors.white, fontSize: 12 }}>✓</Text>}
+              </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.visited ? '✓ ' : ''}{item.name}</Text>
-                <Text style={styles.meta}>
-                  {categoryLabel[item.category]} · {item.county_name}
-                  {me ? ` · ${formatKm(distanceM(me.lat, me.lng, item.lat, item.lng))}` : ''}
+                <Text style={type.titleMd} numberOfLines={1}>{item.name}</Text>
+                <Text style={[type.bodyMd, { color: colors.onSurfaceVariant }]}>
+                  {categoryLabel[item.category]} · Co. {item.county_name}
                 </Text>
               </View>
-              <Text style={{ color: colors.muted, fontSize: 20 }}>›</Text>
+              {me && <Pill tone="neutral" text={formatDistance(distanceM(me.lat, me.lng, item.lat, item.lng))} />}
             </Pressable>
           )}
         />
@@ -109,14 +132,16 @@ export default function Explore() {
   );
 }
 
-function formatKm(m: number) {
-  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
-}
-
 const styles = StyleSheet.create({
-  bar: { paddingHorizontal: 12, paddingTop: 10 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.line },
-  name: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  meta: { color: colors.muted, marginTop: 2 },
+  header: { paddingHorizontal: spacing.page, paddingTop: spacing.sm },
+  chips: { paddingHorizontal: spacing.page, paddingTop: spacing.md },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.page, gap: spacing.sm },
+  segment: { flexDirection: 'row', backgroundColor: colors.surfaceHigh, borderRadius: radius.full, padding: 4 },
+  segBtn: { paddingHorizontal: spacing.lg, minHeight: 40, justifyContent: 'center', borderRadius: radius.full },
+  segOn: { backgroundColor: colors.primary },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surfaceLowest,
+    padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant, minHeight: 64,
+  },
+  dot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

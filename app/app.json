@@ -36,7 +36,9 @@
           "cameraPermission": "Roam Ireland uses the camera for photo challenges.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font",
+      "expo-splash-screen"
     ],
     "scheme": "roamireland",
     "platforms": [
