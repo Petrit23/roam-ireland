@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Roam Ireland",
+    "slug": "roam-ireland",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "ie.roamireland.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "ie.roamireland.app"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Roam Ireland uses your location to check you in when you reach a place."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Roam Ireland uses the camera for photo challenges.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "scheme": "roamireland",
+    "platforms": [
+      "ios",
+      "android"
+    ]
+  }
+}
