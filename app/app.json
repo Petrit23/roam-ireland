@@ -1,49 +1,39 @@
 {
   "expo": {
-    "name": "Roam Ireland",
+    "name": "Irish Roam",
     "slug": "roam-ireland",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A1611",
+    "scheme": "roamireland",
+    "platforms": ["ios", "android"],
     "ios": {
       "supportsTablet": false,
+      "requireFullScreen": true,
       "bundleIdentifier": "ie.roamireland.app"
     },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false,
-      "package": "ie.roamireland.app"
+      "package": "ie.roamireland.app",
+      "predictiveBackGestureEnabled": false
     },
     "plugins": [
       "expo-router",
+      "expo-asset",
       "expo-status-bar",
+      "expo-web-browser",
+      "expo-image",
+      "expo-font",
       "expo-sqlite",
       [
         "expo-location",
-        {
-          "locationWhenInUsePermission": "Roam Ireland uses your location to check you in when you reach a place."
-        }
+        { "locationWhenInUsePermission": "Irish Roam uses your location to check you in when you reach a place." }
       ],
       [
         "expo-image-picker",
-        {
-          "cameraPermission": "Roam Ireland uses the camera for photo challenges.",
-          "microphonePermission": false
-        }
-      ],
-      "expo-font",
-      "expo-splash-screen"
-    ],
-    "scheme": "roamireland",
-    "platforms": [
-      "ios",
-      "android"
+        { "cameraPermission": "Irish Roam uses the camera for photo challenges.", "microphonePermission": false }
+      ]
     ]
   }
 }
