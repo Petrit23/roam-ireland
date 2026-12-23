@@ -2,10 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. Irish Roam is one dark
-   appearance (Atlantic pine), so both schemes carry the same values. */
+/* RGB channels so tailwind.config.ts can add alpha; lib/theme.ts mirrors them as hex. `:root` is the light look
+   and `.dark:root` the dark one (Atlantic pine, the design's own); the profile's "Light mode" switch picks. */
 @layer base {
-  :root,
+  :root {
+    --background: 244 248 245;
+    --foreground: 10 22 17;
+    --card: 255 255 255;
+    --card-foreground: 10 22 17;
+    --primary: 4 120 87;
+    --primary-foreground: 255 255 255;
+    --secondary: 230 239 233;
+    --secondary-foreground: 10 22 17;
+    --muted: 230 239 233;
+    --muted-foreground: 72 98 90;
+    --destructive: 186 26 26;
+    --destructive-foreground: 255 255 255;
+    --border: 205 221 212;
+    --input: 230 239 233;
+    --surface-low: 238 244 240;
+    --surface-high: 230 239 233;
+    --surface-highest: 216 229 221;
+    --outline: 107 131 120;
+    --primary-container: 209 250 229;
+    --primary-soft: 6 95 70;
+    --gold: 161 98 7;
+    --gold-foreground: 255 255 255;
+    --gold-container: 254 243 199;
+    --gold-soft: 113 63 18;
+    --mint: 15 118 110;
+    --bronze: 154 90 46;
+    --silver: 91 107 122;
+    --info: 3 105 161;
+    --sky: 3 105 161;
+    --danger-container: 255 218 214;
+    --danger-soft: 147 0 10;
+    --dusk: 109 95 181;
+    --dusk-glow: 246 180 138;
+  }
   .dark:root {
     --background: 10 22 17;
     --foreground: 243 247 244;
@@ -21,6 +55,25 @@
     --destructive-foreground: 105 0 5;
     --border: 35 66 53;
     --input: 25 50 39;
+    --surface-low: 14 30 23;
+    --surface-high: 25 50 39;
+    --surface-highest: 33 64 51;
+    --outline: 110 143 130;
+    --primary-container: 15 64 43;
+    --primary-soft: 209 250 229;
+    --gold: 251 191 36;
+    --gold-foreground: 35 20 0;
+    --gold-container: 66 42 4;
+    --gold-soft: 253 230 138;
+    --mint: 110 231 183;
+    --bronze: 217 154 108;
+    --silver: 199 210 220;
+    --info: 2 132 199;
+    --sky: 125 211 252;
+    --danger-container: 147 0 10;
+    --danger-soft: 255 218 214;
+    --dusk: 42 36 102;
+    --dusk-glow: 245 158 107;
   }
 }
 

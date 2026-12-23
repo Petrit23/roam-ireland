@@ -1,16 +1,16 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Share, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Glyph } from "@/components/roam/Glyph";
+import { BadgePin } from "@/components/roam/BadgePin";
 import { Icon } from "@/components/roam/Icon";
 import { T } from "@/components/roam/T";
 import { Avatar, finnCelebrate, Panel, PillButton, SectionTitle, TopBar } from "@/components/roam/ui";
-import { useToast } from "@/components/ui/Toast";
-import { QUESTIONS, summarize } from "@/lib/game";
+import { badge, badgeProgress, friendRank, QUIZ_LENGTH, runQuestions, summarize } from "@/lib/game";
 import { readable } from "@/lib/layout";
-import { useRoam } from "@/lib/store";
+import { useLang, useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -18,16 +18,14 @@ export default function TriviaSummaryScreen() {
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const roam = useRoam();
-  const toast = useToast();
+  const lang = useLang();
   const [review, setReview] = useState(0);
 
-  const run = roam.lastQuiz ?? { results: [], seconds: [], xp: 0 };
+  const run = roam.lastQuiz;
   const s = summarize(run);
-  const meAt = roam.board.findIndex((r) => r.is_me);
-  const rank = meAt + 1;
-  const aheadRow = meAt > 0 ? roam.board[meAt - 1] : undefined;
-  const ahead = aheadRow ? { xp: Number(aheadRow.xp), name: aheadRow.display_name } : undefined;
-  const q = QUESTIONS[review];
+  const rank = friendRank(roam.leagueXp, roam.boardFriends);
+  const questions = runQuestions(run);
+  const q = questions[review];
   const ok = run.results[review];
 
   const stats = [
@@ -35,27 +33,19 @@ export default function TriviaSummaryScreen() {
     { label: "Avg Time", value: `${s.avgSeconds}s`, tint: "text-primary" },
     { label: "Best Streak", value: `${s.bestStreak} in a row`, tint: "text-gold" },
   ];
-  // Trivia milestones, worked out on this phone from your quiz history.
-  const perfect = s.total > 0 && s.score === s.total;
-  const swift = s.total > 0 && s.avgSeconds <= 6;
-  const badges: { name: string; sub: string; icon?: string; earned: boolean; gold?: boolean }[] = [
-    { name: "Seanchaí", sub: s.total ? "Unlocked!" : "Play once", earned: s.total > 0 },
-    { name: "Swift Puffin", sub: swift ? "Tapaidh" : "Avg ≤ 6s", icon: "bolt", earned: swift, gold: true },
-    { name: "Scholar", sub: `${Math.min(roam.streak, 3)} / 3 days`, icon: "menu_book", earned: roam.streak >= 3 },
-    { name: "High King", sub: perfect ? "Unlocked!" : `${s.score} / ${s.total || 10}`, icon: "workspace_premium", earned: perfect, gold: true },
-    { name: "Gaeilgeoir", sub: roam.wordCollected ? "Word learnt" : "Word of the day", icon: "translate", earned: roam.wordCollected },
-    { name: "Celtic Sage", sub: `${Math.min(roam.quizXp, 1000)} / 1000 XP`, icon: "auto_awesome", earned: roam.quizXp >= 1000 },
-  ];
-
-  const share = async () => {
-    try {
-      await Share.share({
-        message: `I scored ${s.score}/${s.total} (+${run.xp} XP) on Tráth na gCeist in Irish Roam${rank ? ` and I'm #${rank} in the Emerald League` : ""}!`,
-      });
-    } catch {
-      toast.show({ message: "Sharing isn't available here" });
-    }
+  const tally = { streak: roam.streak, words: roam.words, right: roam.rightAnswers };
+  const counted = (id: string, name: string) => {
+    const earned = roam.badges.includes(id);
+    return { id, name, sub: earned ? "Unlocked!" : (badgeProgress(id, tally) ?? ""), earned };
   };
+  const badges: { id: string; name: string; sub: string; earned: boolean }[] = [
+    { id: "seanchai", name: "Seanchaí", sub: roam.badges.includes("seanchai") ? "Unlocked!" : "Finish a round", earned: roam.badges.includes("seanchai") },
+    { id: "swift-puffin", name: "Swift Puffin", sub: lang.ga("Tapaidh", "Fast"), earned: roam.badges.includes("swift-puffin") },
+    counted("scholar", "Scholar"),
+    { id: "high-king", name: "High King", sub: roam.badges.includes("high-king") ? "Unlocked!" : `${QUIZ_LENGTH} / ${QUIZ_LENGTH}`, earned: roam.badges.includes("high-king") },
+    counted("gaeilgeoir", "Gaeilgeoir"),
+    counted("celtic-sage", "Celtic Sage"),
+  ];
 
   return (
     <ScrollView
@@ -71,14 +61,16 @@ export default function TriviaSummaryScreen() {
               <View className="flex-row items-center gap-1.5">
                 <Glyph name="harp" size={16} color={c.gold} />
                 <T v="label" className="flex-1 text-primary">
-                  {roam.quizPlayed ? "Comhghairdeas! · Tráth na gCeist" : "Last time · Tráth na gCeist"}
+                  {roam.quizPlayed
+                    ? lang.ga("Comhghairdeas! · Tráth na gCeist", "Congratulations! · Daily Trivia")
+                    : lang.ga("Last time · Tráth na gCeist", "Last time · Daily Trivia")}
                 </T>
               </View>
               <T v="headline">
                 {s.score} / {s.total} Correct
               </T>
               <T v="italic" className="text-muted-foreground" style={{ fontSize: 12, lineHeight: 16 }}>
-                {s.score >= 7 ? "Finn says you know your boreens!" : "Finn says the boreens are waiting for another go."}
+                {s.score >= 7 ? "Bua says you know your boreens!" : "Bua says the boreens are waiting for another go."}
               </T>
             </View>
             <View className="flex-row items-center gap-1 rounded-full border border-gold/40 bg-gold-container px-2.5 py-1">
@@ -107,7 +99,7 @@ export default function TriviaSummaryScreen() {
             <View className="flex-row gap-1">
               {run.results.map((right, i) => (
                 <Pressable
-                  key={QUESTIONS[i].question}
+                  key={questions[i].question}
                   accessibilityRole="button"
                   accessibilityLabel={`Question ${i + 1}, ${right ? "correct" : "missed"}`}
                   accessibilityState={{ selected: review === i }}
@@ -137,7 +129,7 @@ export default function TriviaSummaryScreen() {
 
       <View className="gap-3">
         <SectionTitle
-          title="Badges · Suaitheantais"
+          title={lang.ga("Badges · Suaitheantais", "Badges")}
           trailing={
             <T v="mono" className="text-gold">
               {badges.filter((b) => b.earned).length} / {badges.length} unlocked
@@ -146,34 +138,25 @@ export default function TriviaSummaryScreen() {
         />
         <View className="flex-row flex-wrap gap-2">
           {badges.map((b) => (
-            <View
+            <Pressable
               key={b.name}
-              accessibilityLabel={`${b.name}, ${b.earned ? "unlocked" : b.sub}`}
+              accessibilityRole="link"
+              accessibilityLabel={`${b.name}, ${b.earned ? "unlocked" : b.sub}. See how it's earned`}
+              onPress={() => router.push(`/badge/${b.id}`)}
               style={{ flexBasis: "30%" }}
               className={cn(
-                "min-h-[112px] flex-grow items-center justify-center gap-1 rounded-hero border p-2",
+                "min-h-[112px] flex-grow items-center justify-center gap-1 rounded-hero border p-2 active:bg-surface-high",
                 b.earned ? "border-border bg-card" : "border-dashed border-border bg-surface-low",
               )}
             >
-              <View
-                className={cn(
-                  "h-[48px] w-[48px] items-center justify-center rounded-full border",
-                  !b.earned ? "border-border bg-card" : b.gold ? "border-gold/50 bg-gold-container" : "border-primary/40 bg-primary-container",
-                )}
-              >
-                {b.icon ? (
-                  <Icon name={b.icon} size={22} color={!b.earned ? c.outline : b.gold ? c.gold : c.primary} filled={b.earned} />
-                ) : (
-                  <Glyph name="seanchai" size={24} color={c.primary} />
-                )}
-              </View>
+              <BadgePin size={56} badge={badge(b.id) ?? { glyph: "spark" }} earned={b.earned} />
               <T v="labelLg" className={cn("text-center", b.earned ? "" : "text-muted-foreground")}>
                 {b.name}
               </T>
               <T v={b.earned ? "label" : "monoSm"} className={cn("text-center", b.earned ? "text-primary" : "text-muted-foreground")}>
                 {b.sub}
               </T>
-            </View>
+            </Pressable>
           ))}
         </View>
       </View>
@@ -186,11 +169,11 @@ export default function TriviaSummaryScreen() {
         <View className="flex-1 gap-1">
           <View className="self-start rounded-full border border-gold/40 bg-gold-container px-2 py-0.5">
             <T v="mono" className="text-gold">
-              #{rank || "–"} Emerald League
+              {roam.boardFriends.length ? `#${rank} among friends` : "Friends league"}
             </T>
           </View>
           <T className="text-muted-foreground">
-            {ahead ? `${ahead.xp - roam.xp + 1} XP more puts you ahead of ${ahead.name.split(" ")[0]}.` : "You're top of the league. Hold on to it!"}
+            Quiz XP counts toward your level. Check in at places to climb the friends board.
           </T>
         </View>
         </View>
@@ -207,7 +190,7 @@ export default function TriviaSummaryScreen() {
       </Panel>
 
       <View className="gap-2">
-        <PillButton tone="gold" icon="share" label={`Share Score · ${s.score}/${s.total} on Tráth na gCeist!`} onPress={share} />
+        <PillButton tone="gold" icon="share" label={`Share score card · ${s.score}/${s.total}`} onPress={() => router.push("/share?kind=quiz")} />
         <PillButton
           tone="quiet"
           icon="book_2"

@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Linking, ScrollView, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Icon } from "@/components/roam/Icon";
@@ -15,7 +15,8 @@ import { countyByName, distanceKm, formatKm } from "@/lib/places";
 import type { Challenge } from "@/lib/types";
 import { success, tick } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { useRoam } from "@/lib/store";
+import { useScreenReady } from "@/lib/ready";
+import { useLang, useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 
 const safety = [
@@ -31,9 +32,11 @@ const REPORT_REASONS: { label: string; value: string }[] = [
 ];
 
 export default function PlaceScreen() {
+  useScreenReady();
   const c = useThemeColors();
   const insets = useSafeAreaInsets();
   const roam = useRoam();
+  const lang = useLang();
   const toast = useToast();
   const { id } = useLocalSearchParams<{ id: string }>();
   const p = roam.place(id ?? "");
@@ -52,7 +55,7 @@ export default function PlaceScreen() {
   if (!p) {
     return (
       <View className="flex-1 items-center justify-center gap-4 bg-background p-6">
-        <T v="titleLg">That place isn't on the map</T>
+        <T v="titleLg">{roam.loading ? "Loading places…" : "That place isn't on the map"}</T>
         <PillButton size="md" label="Open the map" onPress={() => router.replace("/explore")} />
       </View>
     );
@@ -66,8 +69,8 @@ export default function PlaceScreen() {
   const notes = [p.accessNotes, p.safetyNotes].filter(Boolean);
 
   const checkIn = async () => {
-    if (!roam.signedIn) {
-      router.push("/sign-in");
+    if (!roam.hasAccount) {
+      router.push("/login");
       return;
     }
     tick();
@@ -90,7 +93,7 @@ export default function PlaceScreen() {
 
   const report = () => {
     if (!roam.session) {
-      router.push("/sign-in");
+      router.push("/login");
       return;
     }
     const uid = roam.session.user.id;
@@ -114,7 +117,7 @@ export default function PlaceScreen() {
         <View className="flex-row items-center justify-between gap-2">
           <CircleButton icon="arrow_back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
           <T v="labelLg" className="flex-1 text-center">
-            {home && roam.prefs.gaeilge ? `${home.irish} · ` : ""}Co. {p.county}
+            {home && !lang.english ? `${home.irish} · ` : ""}Co. {p.county}
           </T>
           <CircleButton
             icon="flag"
@@ -161,7 +164,12 @@ export default function PlaceScreen() {
             </View>
           </View>
           <View className="flex-row gap-2">
-            <View className="min-h-[56px] flex-1 flex-row items-center gap-2 rounded-card border border-border bg-surface-high p-2">
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Co. ${p.county} stamp. See details`}
+              onPress={() => router.push(`/stamp/${p.county}`)}
+              className="min-h-[56px] flex-1 flex-row items-center gap-2 rounded-card border border-border bg-surface-high p-2 active:opacity-80"
+            >
               <View className="h-[36px] w-[36px] items-center justify-center rounded-full bg-gold-container">
                 <Icon name="book_2" size={18} color={c.gold} filled />
               </View>
@@ -171,7 +179,7 @@ export default function PlaceScreen() {
                   +{xp} XP
                 </T>
               </View>
-            </View>
+            </Pressable>
           </View>
         </Panel>
 
@@ -211,7 +219,7 @@ export default function PlaceScreen() {
         <View style={readable}>
           <PillButton
             icon={done ? "check" : "my_location"}
-            label={done ? "Checked in" : busy ? "Checking your location…" : roam.signedIn ? "Check in here" : "Sign in to check in"}
+            label={done ? "Checked in" : busy ? "Checking your location…" : roam.hasAccount ? "Check in here" : "Sign in to check in"}
             disabled={done || busy}
             onPress={checkIn}
           />

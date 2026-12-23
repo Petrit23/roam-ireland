@@ -2,8 +2,10 @@ import { Link, Stack } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { Text } from "@/components/ui/Text";
+import { useScreenReady } from "@/lib/ready";
 
 export default function NotFoundScreen() {
+  useScreenReady();
   return (
     <>
       <Stack.Screen options={{ title: "Oops!" }} />

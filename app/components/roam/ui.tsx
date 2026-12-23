@@ -1,11 +1,16 @@
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { Platform, Pressable, type PressableProps, View, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
-import { formatNumber, TOTAL_COUNTIES, type Tone as PersonTone } from "@/lib/game";
+import { finnRemark, formatNumber, initialsOf, preview, type Tone as PersonTone } from "@/lib/game";
+import { useToast } from "@/components/ui/Toast";
+import { tick } from "@/lib/haptics";
+import { useReduceMotion } from "@/lib/motion";
+import { useScreenReady } from "@/lib/ready";
 import { useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -17,20 +22,11 @@ export const finnWelcome = require("../../assets/images/finn-welcome.jpg");
 export const finnCelebrate = require("../../assets/images/finn-celebrate.jpg");
 export const finnMark = require("../../assets/images/finn-mark.jpg");
 
-/** Your own initials, shown wherever your profile circle appears. */
-/** "Petrit Krasniqi" → "PK"; one word → its first two letters. */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return "?";
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-}
-
 /** Fill and ink for a person's initials circle. */
 export const toneClasses: Record<PersonTone, [string, string]> = {
   gold: ["bg-gold", "text-gold-foreground"],
   primary: ["bg-primary", "text-primary-foreground"],
-  info: ["bg-info", "text-foreground"],
+  info: ["bg-info", "text-white"],
   mint: ["bg-mint", "text-primary-foreground"],
   goldSoft: ["bg-gold-container", "text-gold"],
   pine: ["bg-primary-container", "text-primary-soft"],
@@ -104,10 +100,10 @@ export function CircleButton({
   );
 }
 
-/** The streak, XP and passport counts that ride along the top of every screen. */
+/** The streak and XP that ride along the top of every screen; the county count lives on Home and the passport. */
 export function StatPills() {
   const c = useThemeColors();
-  const { streak, xp, stamped } = useRoam();
+  const { streak, xp } = useRoam();
   const pill = "h-[28px] flex-row items-center gap-1 rounded-full border px-2";
   return (
     <View className="flex-row items-center gap-1.5">
@@ -121,36 +117,54 @@ export function StatPills() {
         <Icon name="bolt" size={14} color={c.gold} filled />
         <T v="mono">{formatNumber(xp)}</T>
       </View>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={`${stamped.length} of ${TOTAL_COUNTIES} counties stamped. Open passport`}
-        hitSlop={8}
-        onPress={() => router.navigate("/passport")}
-        className={cn(pill, "border-border bg-card active:bg-surface-high")}
-      >
-        <Icon name="book_2" size={14} color={c.primary} filled />
-        <T v="mono" className="text-muted-foreground">
-          {stamped.length}/{TOTAL_COUNTIES}
-        </T>
-      </Pressable>
     </View>
   );
 }
 
-/** The bar at the top of a screen: the Roam mark on a tab, or a back button and title on a pushed screen. */
+/** The bar at the top of a screen: the Bua mark on a tab, or a back button and title on a pushed screen. */
+// Bua works through his remarks in turn, whichever screen he is tapped on.
+let finnTaps = 0;
+
+/** Bua in the top bar: tap him and he rocks on his feet and says something. */
+function FinnButton() {
+  const toast = useToast();
+  const still = useReduceMotion();
+  const tilt = useSharedValue(0);
+  const rock = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.value}deg` }] }));
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Bua the puffin. Tap to hear from him"
+      hitSlop={4}
+      onPress={() => {
+        tick();
+        if (!still) tilt.value = withSequence(withTiming(-16, { duration: 90 }), withSpring(0, { dampingRatio: 0.35, duration: 700 }));
+        toast.show({ message: `Bua: ${finnRemark(finnTaps++)}`, duration: 5000 });
+      }}
+      className="active:opacity-80"
+    >
+      <Animated.View style={rock}>
+        <View className="h-[40px] w-[40px] overflow-hidden rounded-full border border-primary/30 bg-primary-container">
+          <Image source={finnMark} style={{ flex: 1 }} contentFit="cover" />
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export function TopBar({ title }: { title?: string }) {
-  const roam = useRoam();
+  // Every screen with this bar tells Bua's loading screen when it has arrived.
+  useScreenReady();
+  const { name } = useRoam();
   return (
     <View className="min-h-[44px] flex-row items-center justify-between gap-2">
       <View className="flex-row items-center gap-2">
         {title ? (
           <CircleButton icon="arrow_back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />
         ) : (
-          <View className="h-[40px] w-[40px] overflow-hidden rounded-full border border-primary/30 bg-primary-container">
-            <Image source={finnMark} style={{ flex: 1 }} contentFit="cover" accessibilityLabel="Finn the puffin, the Roam logo" />
-          </View>
+          <FinnButton />
         )}
-        <T v="titleLg">{title ?? "Roam"}</T>
+        <T v="titleLg">{title ?? "Bua"}</T>
       </View>
       <View className="flex-row items-center gap-1.5">
         <StatPills />
@@ -159,10 +173,10 @@ export function TopBar({ title }: { title?: string }) {
             accessibilityRole="link"
             accessibilityLabel="Open your profile"
             hitSlop={6}
-            onPress={() => router.push(roam.signedIn ? "/profile" : "/sign-in")}
+            onPress={() => router.push("/profile")}
             className="active:opacity-80"
           >
-            <Initials text={roam.signedIn ? initialsOf(roam.name) : "?"} size={36} />
+            <Initials text={initialsOf(name)} size={36} />
           </Pressable>
         )}
       </View>
@@ -271,5 +285,42 @@ export function SectionTitle({ title, trailing }: { title: string; trailing?: Re
       </T>
       {trailing}
     </View>
+  );
+}
+
+/**
+ * A long list that starts with its first few items: `children` draws what is shown, and one "Show all" button
+ * under it opens the rest in a single press (and "Show less" folds it back).
+ */
+export function ShowAll<Item>({
+  items,
+  size,
+  label,
+  keep,
+  children,
+}: {
+  items: readonly Item[];
+  size: number;
+  /** An item that stays in view even past the first few, such as your own row on a board. */
+  keep?: (item: Item) => boolean;
+  /** What the list holds, for the button: "stamps", "places". */
+  label: string;
+  children: (items: Item[]) => ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const { items: shown, hidden } = preview(items, size, all, keep);
+  return (
+    <>
+      {children(shown)}
+      {all || hidden > 0 ? (
+        <PillButton
+          size="md"
+          tone="quiet"
+          label={all ? "Show less" : `Show all ${items.length} ${label}`}
+          accessibilityState={{ expanded: all }}
+          onPress={() => setAll(!all)}
+        />
+      ) : null}
+    </>
   );
 }

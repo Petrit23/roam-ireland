@@ -22,6 +22,7 @@ import { LovablePreviewTextSelection } from "../components/lovable-preview-text-
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
 import { OSBridge } from "../components/os/OSBridge";
+import { FinnFlight } from "../components/roam/FinnFlight";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { RoamProvider } from "../lib/store";
@@ -77,7 +78,8 @@ export default function RootLayout() {
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
     if (Platform.OS !== "web") return;
-    colorScheme.set(userInterfaceStyle === "automatic" ? "system" : userInterfaceStyle);
+    // The saved "Light mode" choice takes over as soon as lib/store.tsx has read it; dark is the design's own look.
+    colorScheme.set(userInterfaceStyle === "automatic" ? "dark" : userInterfaceStyle);
   }, []);
 
   useLayoutEffect(() => {
@@ -102,16 +104,33 @@ export default function RootLayout() {
                 <LovablePreviewTextSelection />
                 <ReduceMotionSync />
                 <OSBridge />
-                <StatusBar style="light" />
+                <StatusBar style={scheme === "dark" ? "light" : "dark"} />
                 <ExpandHost>
                   <RoamProvider>
                     <Stack
                       screenOptions={{
                         headerShown: false,
                         ...platformStackOptions,
-                        contentStyle: { backgroundColor: palette.dark.background },
+                        contentStyle: { backgroundColor: palette[scheme].background },
                       }}
-                    />
+                    >
+                      {/* The word of the day opens as a card that rises from the bottom, as tall as what it holds. */}
+                      <Stack.Screen
+                        name="word"
+                        options={
+                          // Quick view has no sheets, so there the card is drawn over a dimmed Home by the screen itself.
+                          Platform.OS === "web"
+                            ? { presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }
+                            : {
+                                presentation: "formSheet",
+                                sheetAllowedDetents: "fitToContents",
+                                sheetGrabberVisible: true,
+                                contentStyle: { backgroundColor: palette[scheme].card },
+                              }
+                        }
+                      />
+                    </Stack>
+                    <FinnFlight />
                   </RoamProvider>
                 </ExpandHost>
                 <ToastHost />

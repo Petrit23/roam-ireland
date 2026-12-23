@@ -1,24 +1,23 @@
 {
   "expo": {
-    "name": "Irish Roam",
+    "name": "Bua",
     "slug": "roam-ireland",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0A1611",
+    "userInterfaceStyle": "automatic",
     "scheme": "roamireland",
-    "platforms": ["ios", "android"],
+    "platforms": [
+      "ios",
+      "android"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
       "bundleIdentifier": "ie.roamireland.app"
     },
-    "android": {
-      "package": "ie.roamireland.app",
-      "predictiveBackGestureEnabled": false
-    },
     "plugins": [
+      "./plugins/lovable-android-min-sdk",
       "expo-router",
       "expo-asset",
       "expo-status-bar",
@@ -28,12 +27,23 @@
       "expo-sqlite",
       [
         "expo-location",
-        { "locationWhenInUsePermission": "Irish Roam uses your location to check you in when you reach a place." }
+        {
+          "locationWhenInUsePermission": "Bua uses your location to check you in when you reach a place."
+        }
       ],
       [
-        "expo-image-picker",
-        { "cameraPermission": "Irish Roam uses the camera for photo challenges.", "microphonePermission": false }
+        "react-native-audio-api",
+        {
+          "iosBackgroundMode": false,
+          "androidForegroundService": false,
+          "androidPermissions": []
+        }
       ]
-    ]
+    ],
+    "android": {
+      "package": "ie.roamireland.app",
+      "predictiveBackGestureEnabled": false
+    },
+    "backgroundColor": "#0A1611"
   }
 }

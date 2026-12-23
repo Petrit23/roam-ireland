@@ -10,26 +10,36 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { Icon } from "@/components/roam/Icon";
+import { Pulse } from "@/components/roam/motion";
 import { T, type } from "@/components/roam/T";
 import { Chip, CircleButton, Panel, PillButton, XpBadge } from "@/components/roam/ui";
-import { COUNTY_LABELS, type PlaceCategory } from "@/lib/game";
-import { openDirections, useHere } from "@/lib/geo";
-import { distanceKm, formatKm, type RoamPlace } from "@/lib/places";
+import { COUNTY_LABELS, MAP_RATIO, type PlaceCategory, REGION_ZOOM } from "@/lib/game";
+import { openDirections } from "@/lib/geo";
 import { tick } from "@/lib/haptics";
 import { READABLE_WIDTH } from "@/lib/layout";
-import { tempo } from "@/lib/motion";
+import { tempo, useReduceMotion } from "@/lib/motion";
+import type { RoamPlace } from "@/lib/places";
+import { useScreenReady } from "@/lib/ready";
 import { useRoam } from "@/lib/store";
-import { useThemeColors } from "@/lib/theme";
+import { palette, useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 const mapWithCounties = require("../../assets/images/ireland-map.jpg");
 const mapPlain = require("../../assets/images/ireland-map-plain.jpg");
+// The same artwork with a daylight sea, for Light mode.
+const mapWithCountiesLight = require("../../assets/images/ireland-map-light.jpg");
+const mapPlainLight = require("../../assets/images/ireland-map-plain-light.jpg");
 
-const MAP_RATIO = 896 / 1200;
 const MIN_ZOOM = 0.85;
+// The real places sit close together, so the map zooms in much further than the artwork alone would need.
 const MAX_ZOOM = 9;
 /** Pins closer than this on screen (pt) merge into one numbered pin. */
 const CLUSTER_PT = 34;
 const SETTLE = { dampingRatio: 1, duration: tempo.card };
+// Arriving from Home's close-up: the map starts as close in as Home showed it and eases in to this zoom, where pins stand apart.
+const ARRIVE_ZOOM = 5;
+/** How close the map goes for a county searched from its stamp. */
+const COUNTY_ZOOM = 3.5;
+const ARRIVE = { dampingRatio: 1, duration: tempo.screen };
 
 const filters: { key: "all" | PlaceCategory; label: string; icon?: string }[] = [
   { key: "all", label: "All" },
@@ -42,39 +52,37 @@ const filters: { key: "all" | PlaceCategory; label: string; icon?: string }[] = 
 type Pin = { id: string; x: number; y: number; places: RoamPlace[] };
 
 export default function ExploreScreen() {
+  useScreenReady();
   const c = useThemeColors();
+  const light = useAppColorScheme() === "light";
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   const roam = useRoam();
-  const here = useHere();
-  const params = useLocalSearchParams<{ id?: string; county?: string }>();
   const [filter, setFilter] = useState<"all" | PlaceCategory>("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(params.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [borders, setBorders] = useState(true);
+  const [hideDone, setHideDone] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [zoomLevel, setZoomLevel] = useState(1);
 
+  const { q, place, at } = useLocalSearchParams<{ q?: string; place?: string; at?: string }>();
+
   const tints: Record<PlaceCategory, string> = { city: c.gold, beach: c.sky, mountain: c.primary, animal: c.mint, lore: c.gold };
+  // The list comes nearest first, so with nothing picked the card shows the closest place still to visit.
+  const selected = roam.place(selectedId ?? "") ?? roam.places.find((p) => !roam.completed.includes(p.id)) ?? roam.places[0];
   const needle = query.trim().toLowerCase();
+  const doneCount = roam.places.filter((p) => roam.completed.includes(p.id)).length;
   const visible = useMemo(
     () =>
       roam.places.filter(
         (p) =>
+          !(hideDone && roam.completed.includes(p.id)) &&
           (filter === "all" || p.category === filter) &&
           (!needle || `${p.title} ${p.subtitle} ${p.county}`.toLowerCase().includes(needle)),
       ),
-    [roam.places, filter, needle],
+    [roam.places, roam.completed, hideDone, filter, needle],
   );
-  const nearest = useMemo(() => {
-    if (!here || roam.places.length === 0) return null;
-    return roam.places.reduce((a, b) =>
-      distanceKm(here.lat, here.lng, a.lat, a.lng) <= distanceKm(here.lat, here.lng, b.lat, b.lng) ? a : b,
-    );
-  }, [here, roam.places]);
-  const selected =
-    roam.place(selectedId ?? "") ?? nearest ?? roam.places.find((p) => p.county === roam.homeCounty) ?? roam.places[0];
-  const away = selected && here ? formatKm(distanceKm(here.lat, here.lng, selected.lat, selected.lng)) : null;
 
   const stageW = Math.max(0, Math.min(box.w - 46, (box.h - 16) * MAP_RATIO, READABLE_WIDTH));
   const stageH = stageW / MAP_RATIO;
@@ -87,10 +95,11 @@ export default function ExploreScreen() {
     activeOffsetY: [-8, 8],
     onUpdate: (e) => {
       "worklet";
-      const rx = (stageW / 2) * scale.value;
-      const ry = (stageH / 2) * scale.value;
-      tx.value = Math.max(-rx, Math.min(rx, tx.value + e.changeX));
-      ty.value = Math.max(-ry, Math.min(ry, ty.value + e.changeY));
+      // Far enough to bring any corner of the island to the middle.
+      const reachX = Math.max(120, stageW / 2) * scale.value;
+      const reachY = Math.max(120, stageH / 2) * scale.value;
+      tx.value = Math.max(-reachX, Math.min(reachX, tx.value + e.changeX));
+      ty.value = Math.max(-reachY, Math.min(reachY, ty.value + e.changeY));
     },
   });
   const pinch = usePinchGesture({
@@ -108,70 +117,88 @@ export default function ExploreScreen() {
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
-  /** Zoom to `next`, keeping the point (x, y) in percent of the map in the middle when given. */
-  const zoomTo = (next: number, at?: { x: number; y: number }) => {
-    const s = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(next * 100) / 100));
-    scale.value = withSpring(s, SETTLE);
-    setZoomLevel(s);
-    if (at) {
-      tx.value = withSpring(-s * ((at.x / 100) * stageW - stageW / 2), SETTLE);
-      ty.value = withSpring(-s * ((at.y / 100) * stageH - stageH / 2), SETTLE);
-    } else if (s <= 1) {
-      tx.value = withSpring(0, SETTLE);
-      ty.value = withSpring(0, SETTLE);
-    }
-  };
-  const zoom = (step: number) => zoomTo(scale.value + step * Math.max(1, scale.value));
-  const fit = () => {
-    if (here && selected) {
-      zoomTo(5, nearest ?? selected);
+  // Home's map opens this one on the same spot: it starts as close in as Home showed it, centred on the place,
+  // then eases back so the country around it comes into view. `at` changes with every tap, so a second tap on
+  // the same place runs it again.
+  const still = useReduceMotion();
+  const laidOut = stageW > 0 && roam.places.length > 0;
+  useEffect(() => {
+    const hit = roam.place(place ?? "");
+    if (!hit || !laidOut) return;
+    setQuery("");
+    setFilter("all");
+    setHideDone(false);
+    setSelectedId(hit.id);
+    setZoomLevel(ARRIVE_ZOOM);
+    const dx = (hit.x / 100 - 0.5) * stageW;
+    const dy = (hit.y / 100 - 0.5) * stageH;
+    const from = Math.min(MAX_ZOOM, (REGION_ZOOM * box.w) / stageW);
+    if (still) {
+      scale.value = ARRIVE_ZOOM;
+      tx.value = -ARRIVE_ZOOM * dx;
+      ty.value = -ARRIVE_ZOOM * dy;
       return;
     }
-    zoomTo(1);
-  };
-
-  // Opening from Home or Passport ("/explore?county=kerry" or "?id=…") zooms to that spot.
-  useEffect(() => {
-    if (stageW <= 0) return;
-    if (params.id) {
-      const p = roam.place(params.id);
-      if (p) {
-        setSelectedId(p.id);
-        zoomTo(5, p);
-      }
-    } else if (params.county) {
-      const inCounty = roam.places.filter((p) => p.countyCode === params.county);
-      if (inCounty.length) {
-        const mid = {
-          x: inCounty.reduce((t, p) => t + p.x, 0) / inCounty.length,
-          y: inCounty.reduce((t, p) => t + p.y, 0) / inCounty.length,
-        };
-        setSelectedId(inCounty[0].id);
-        zoomTo(3.5, mid);
-      }
-    }
+    scale.value = from;
+    tx.value = -from * dx;
+    ty.value = -from * dy;
+    scale.value = withSpring(ARRIVE_ZOOM, ARRIVE);
+    tx.value = withSpring(-ARRIVE_ZOOM * dx, ARRIVE);
+    ty.value = withSpring(-ARRIVE_ZOOM * dy, ARRIVE);
+    // Only a new arrival or the first layout moves the map; a later resize (the keyboard) must not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.id, params.county, stageW, roam.places.length]);
+  }, [place, at, laidOut]);
 
-  // Group pins that would overlap at this zoom into one numbered pin.
+  /** Zoom to `next`, bringing the spot (in percent of the map) to the middle when one is given. */
+  const zoomTo = (next: number, spot?: { x: number; y: number }) => {
+    const z = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(next * 100) / 100));
+    // Staying on the same middle point means the offsets grow with the zoom.
+    const grow = z / scale.value;
+    const x = spot ? -z * (spot.x / 100 - 0.5) * stageW : z <= 1 ? 0 : tx.value * grow;
+    const y = spot ? -z * (spot.y / 100 - 0.5) * stageH : z <= 1 ? 0 : ty.value * grow;
+    setZoomLevel(z);
+    scale.value = withSpring(z, SETTLE);
+    tx.value = withSpring(x, SETTLE);
+    ty.value = withSpring(y, SETTLE);
+  };
+  const zoom = (step: number) => zoomTo(scale.value + step * Math.max(1, scale.value));
+  const fit = () => zoomTo(1);
+
+  // A locked stamp's "Show on map" arrives with its county: search for it and go to its places.
+  useEffect(() => {
+    if (!q || !laidOut) return;
+    setQuery(q);
+    setFilter("all");
+    setHideDone(false);
+    const there = roam.places.filter((p) => p.county === q);
+    if (!there.length) return;
+    setSelectedId(there[0].id);
+    const middle = (pick: (p: RoamPlace) => number) => there.reduce((sum, p) => sum + pick(p), 0) / there.length;
+    zoomTo(COUNTY_ZOOM, { x: middle((p) => p.x), y: middle((p) => p.y) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, laidOut]);
+
+  // Pins that would overlap at this zoom share one numbered pin.
   const pins = useMemo<Pin[]>(() => {
     if (stageW <= 0) return [];
     const cell = (CLUSTER_PT / (stageW * zoomLevel)) * 100;
     const groups = new Map<string, RoamPlace[]>();
     for (const p of visible) {
       const k = `${Math.floor(p.x / cell)}:${Math.floor(p.y / (cell * MAP_RATIO))}`;
-      groups.set(k, [...(groups.get(k) ?? []), p]);
+      const group = groups.get(k);
+      if (group) group.push(p);
+      else groups.set(k, [p]);
     }
     return [...groups.entries()].map(([k, places]) => ({
       id: places.length === 1 ? places[0].id : k,
-      x: places.reduce((t, p) => t + p.x, 0) / places.length,
-      y: places.reduce((t, p) => t + p.y, 0) / places.length,
+      x: places.reduce((sum, p) => sum + p.x, 0) / places.length,
+      y: places.reduce((sum, p) => sum + p.y, 0) / places.length,
       places,
     }));
   }, [visible, zoomLevel, stageW]);
 
+  const selectedDone = !!selected && roam.completed.includes(selected.id);
   const bottom = Platform.OS === "web" ? clearance : Platform.OS === "ios" ? insets.bottom + 64 : 8;
-  const done = selected ? roam.completed.includes(selected.id) : false;
 
   return (
     <KeyboardAvoidingView
@@ -201,6 +228,18 @@ export default function ExploreScreen() {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
         >
+          <Chip
+            label={hideDone ? `Completed hidden (${doneCount})` : "Hide completed"}
+            selected={hideDone}
+            onPress={() => {
+              tick();
+              const next = !hideDone;
+              setHideDone(next);
+              // The card below follows the map: if its place is about to go, fall back to the nearest one that stays.
+              if (next && selectedDone) setSelectedId(null);
+            }}
+            icon={<Icon name="check" size={16} color={hideDone ? c.primaryForeground : c.gold} />}
+          />
           {filters.map((f) => {
             const on = filter === f.key;
             return (
@@ -237,8 +276,8 @@ export default function ExploreScreen() {
                 ]}
               >
                 <Image
-                  source={borders ? mapWithCounties : mapPlain}
-                  style={{ width: stageW, height: stageH, opacity: 0.86 }}
+                  source={light ? (borders ? mapWithCountiesLight : mapPlainLight) : borders ? mapWithCounties : mapPlain}
+                  style={{ width: stageW, height: stageH, opacity: light ? 1 : 0.86 }}
                   contentFit="cover"
                   accessibilityLabel="Illustrated map of the island of Ireland"
                 />
@@ -260,8 +299,11 @@ export default function ExploreScreen() {
                           width: 90,
                           textAlign: "center",
                           fontSize: 11,
-                          textShadowColor: c.background,
+                          // The land is the same deep green in both looks, so county names keep their light ink on it.
+                          textShadowColor: palette.dark.background,
                           textShadowRadius: 3,
+                          color: roam.stamped.includes(l.name) ? palette.dark.primarySoft : palette.dark.foreground,
+                          opacity: roam.stamped.includes(l.name) ? 1 : 0.8,
                         }}
                       >
                         {l.name}
@@ -281,7 +323,9 @@ export default function ExploreScreen() {
                     onPress={() => {
                       tick();
                       if (pin.places.length === 1) setSelectedId(pin.places[0].id);
-                      else zoomTo(Math.min(MAX_ZOOM, zoomLevel * 2.2), pin);
+                      // Places on the very same spot never come apart, so at full zoom a tap picks the first.
+                      else if (zoomLevel >= MAX_ZOOM) setSelectedId(pin.places[0].id);
+                      else zoomTo(zoomLevel * 2.2, pin);
                     }}
                   />
                 ))}
@@ -317,7 +361,15 @@ export default function ExploreScreen() {
           <View pointerEvents="none" className="absolute bottom-3 left-0 right-0 items-center">
             <View className="rounded-full border border-border bg-card px-4 py-2">
               <T v="label" className="text-muted-foreground">
-                {roam.places.length === 0 ? (roam.loading ? "Loading places…" : "No places yet") : "Nothing on the map matches that yet"}
+                {roam.places.length === 0
+                  ? roam.loading
+                    ? "Loading places…"
+                    : roam.error
+                      ? "Couldn't load places. Check your connection"
+                      : "No places yet"
+                  : hideDone && !needle && filter === "all"
+                    ? "You've completed every place on the map"
+                    : "Nothing on the map matches that yet"}
               </T>
             </View>
           </View>
@@ -327,18 +379,16 @@ export default function ExploreScreen() {
       {selected ? (
         <View className="px-4 pt-2">
           <Panel className="flex-row items-center gap-2.5 p-3">
-            <View className="h-[44px] w-[44px] items-center justify-center rounded-full" style={{ backgroundColor: done ? c.primary : tints[selected.category] }}>
-              <Icon name={done ? "check" : selected.icon} size={22} color={c.primaryForeground} filled />
+            <View className="h-[44px] w-[44px] items-center justify-center rounded-full bg-primary">
+              <Icon name={selectedDone ? "check" : selected.icon} size={22} color={c.primaryForeground} filled />
             </View>
             <View className="flex-1 gap-0.5">
               <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                <T v="titleMd" style={{ fontFamily: "PlusJakartaSans_600SemiBold" }} numberOfLines={2}>
-                  {selected.title}
-                </T>
-                {done ? null : <XpBadge label={`+${selected.xp} XP`} className="px-2 py-0.5" />}
+                <T v="titleMd" numberOfLines={2} style={{ fontFamily: "PlusJakartaSans_600SemiBold" }}>{selected.title}</T>
+                {selectedDone ? null : <XpBadge label={`+${selected.xp} XP`} className="px-2 py-0.5" />}
               </View>
-              <T className="text-muted-foreground" numberOfLines={1}>
-                {done ? "Checked in · In your passport" : away ? `${selected.categoryLabel} · ${away}` : selected.subtitle}
+              <T numberOfLines={1} className="text-muted-foreground">
+                {selectedDone ? "Checked in · In your passport" : selected.distance ? `${selected.categoryLabel} · ${selected.distance}` : selected.subtitle}
               </T>
             </View>
             <CircleButton icon="directions" label={`Directions to ${selected.title}`} onPress={() => openDirections(selected.lat, selected.lng, selected.title)} />
@@ -393,6 +443,7 @@ function MapPin({
         onPress={onPress}
         style={{ alignItems: "center" }}
       >
+        {on ? <Pulse size={size} color={c.gold} /> : null}
         <View
           style={{
             width: size,

@@ -26,6 +26,3 @@ export const tabs: {
   },
   { name: "friends", title: "Friends", sf: { default: "person.2", selected: "person.2.fill" }, md: "group", web: "group" },
 ];
-
-export const accent = "#34d399";
-export const accentTint = "#0f402b";

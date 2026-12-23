@@ -35,7 +35,7 @@ export function FloatingTabBar({
   const insets = useSafeAreaInsets();
   useToastClearance(BAR_HEIGHT + BAR_GAP);
   const glass = {
-    backgroundColor: "rgba(19,38,30,0.9)",
+    backgroundColor: `${colors.card}e6`,
     borderWidth: 1,
     borderColor: colors.border,
     ...(Platform.OS === "web"
@@ -160,7 +160,7 @@ export function FloatingTabBar({
                       >
                         <Text
                           style={{
-                            color: "#fff",
+                            color: colors.destructiveForeground,
                             fontSize: 11,
                             fontWeight: "600",
                           }}

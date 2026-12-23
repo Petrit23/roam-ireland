@@ -1,89 +1,49 @@
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Glyph, type GlyphName } from "@/components/roam/Glyph";
+import { BadgePin } from "@/components/roam/BadgePin";
+import { Glyph } from "@/components/roam/Glyph";
 import { Icon } from "@/components/roam/Icon";
+import { PressSpring } from "@/components/roam/motion";
+import { PassportMap } from "@/components/roam/PassportMap";
+import { WaxSeal } from "@/components/roam/WaxSeal";
 import { T } from "@/components/roam/T";
-import { Avatar, Chip, finnCelebrate, Panel, SectionTitle, TopBar, useTabInsets } from "@/components/roam/ui";
-import { COUNTIES, type County, passportPercent, PROVINCE_ICON, type Province, TOTAL_COUNTIES } from "@/lib/game";
+import { Chip, Panel, PillButton, SectionTitle, TopBar, useTabInsets } from "@/components/roam/ui";
+import { type Badge, BADGES, type County, hasBadge, passportPercent, PROVINCE_ICON, type Province, provincePages, TOTAL_COUNTIES } from "@/lib/game";
 import { tick } from "@/lib/haptics";
 import { readable } from "@/lib/layout";
-import { useRoam } from "@/lib/store";
+import { useLang, useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const mapArt = require("../../assets/images/ireland-map.jpg");
-
-type Filter = "stamped" | "all" | Province;
-
-const seal: Record<Province, { border: string; fill: string }> = {
-  Leinster: { border: "border-primary/40", fill: "bg-primary" },
-  Munster: { border: "border-gold/40", fill: "bg-gold" },
-  Connacht: { border: "border-info/60", fill: "bg-info" },
-  Ulster: { border: "border-mint/40", fill: "bg-mint" },
-};
+/** Each seal sits at its own slight angle, the same every time, as if pressed by hand. */
+function sealTilt(name: string): number {
+  let sum = 0;
+  for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i);
+  return (sum % 13) - 6;
+}
 
 export default function PassportScreen() {
   const c = useThemeColors();
   const pad = useTabInsets();
   const roam = useRoam();
-  const [filter, setFilter] = useState<Filter>("stamped");
-  const [chosen, setChosen] = useState<string | null>(null);
+  const lang = useLang();
+  const [folded, setFolded] = useState<Province[]>([]);
+  const [badgeFilter, setBadgeFilter] = useState<"earned" | "all">("earned");
   const [gridW, setGridW] = useState(0);
 
   const count = roam.stamped.length;
   const percent = passportPercent(count);
   const isStamped = (county: County) => roam.stamped.includes(county.name);
-  // Stamped counties lead, in the order they were collected.
-  const ordered = [
-    ...roam.stamped.map((name) => COUNTIES.find((x) => x.name === name)).filter((x): x is County => Boolean(x)),
-    ...COUNTIES.filter((x) => !roam.stamped.includes(x.name)),
-  ];
-  const shown = ordered.filter((x) => (filter === "stamped" ? isStamped(x) : filter === "all" || x.province === filter));
-  const focus = shown.find((x) => x.name === chosen) ?? shown[0];
+  const pages = provincePages(roam.stamped);
+  // The tiles sit three across inside a panel.
   const tile = gridW > 0 ? (gridW - 16) / 3 : 0;
 
-  const chips: { key: Filter; label: string }[] = [
-    { key: "stamped", label: `Collected (${count})` },
-    { key: "all", label: `All (${TOTAL_COUNTIES})` },
-    { key: "Leinster", label: "Leinster" },
-    { key: "Munster", label: "Munster" },
-    { key: "Connacht", label: "Connacht" },
-    { key: "Ulster", label: "Ulster" },
-  ];
-
-  const placesIn = (county: County) => roam.places.filter((p) => p.county === county.name).length;
-  const note = (county: County) => {
-    const at = roam.stampedAt[county.name];
-    const on = roam.stampedOn[county.name];
-    if (at) {
-      const day = on ? new Date(on).toLocaleDateString("en-IE", { day: "numeric", month: "short" }) : "";
-      return `Stamped at ${at}${day ? ` · ${day}` : ""}`;
-    }
-    if (isStamped(county)) return "Stamped";
-    const n = placesIn(county);
-    return n ? `${n} place${n === 1 ? "" : "s"} to explore` : "Coming soon";
-  };
-
-  // The server's milestone badges, drawn with the design's glyphs.
-  const look: Record<string, { glyph: GlyphName; ring: string; ink: string }> = {
-    first_steps: { glyph: "spark", ring: "border-gold/50 bg-gold-container", ink: c.gold },
-    explorer_10: { glyph: "shamrock", ring: "border-primary/40 bg-primary-container", ink: c.primary },
-    explorer_25: { glyph: "crown", ring: "border-gold/50 bg-gold-container", ink: c.gold },
-    beach_hunter: { glyph: "boat", ring: "border-info/60 bg-info/20", ink: c.sky },
-    castle_collector: { glyph: "lighthouse", ring: "border-gold/50 bg-gold-container", ink: c.gold },
-    nature_lover: { glyph: "shamrock", ring: "border-mint/40 bg-primary-container", ink: c.mint },
-    culture_vulture: { glyph: "harp", ring: "border-gold/50 bg-gold-container", ink: c.gold },
-    five_counties: { glyph: "allIreland", ring: "border-primary/40 bg-primary-container", ink: c.primary },
-    half_the_map: { glyph: "allIreland", ring: "border-info/60 bg-info/20", ink: c.sky },
-    county_master: { glyph: "crown", ring: "border-gold/50 bg-gold-container", ink: c.gold },
-  };
-  const fallback = { glyph: "seanchai" as GlyphName, ring: "border-primary/40 bg-primary-container", ink: c.primary };
-  const badges = roam.badgeList
-    .map((b) => ({ name: b.name, sub: b.description, earned: roam.badges.includes(b.code), ...(look[b.code] ?? fallback) }))
-    .sort((a, b) => Number(b.earned) - Number(a.earned));
+  const isEarned = (b: Badge) => hasBadge(b.id, roam.badges, count);
+  const earnedCount = BADGES.filter(isEarned).length;
+  // Earned badges lead, as collected stamps do.
+  const shownBadges = [...BADGES.filter(isEarned), ...(badgeFilter === "all" ? BADGES.filter((b) => !isEarned(b)) : [])];
 
   return (
     <ScrollView
@@ -93,34 +53,49 @@ export default function PassportScreen() {
     >
       <View className="gap-4 px-4">
         <TopBar />
-        <Panel className="gap-3">
-          <View className="flex-row items-center gap-3">
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel="Open the map of Ireland"
-              onPress={() => router.navigate("/explore")}
-              className="h-[72px] w-[56px] overflow-hidden rounded-control border border-border active:opacity-80"
-            >
-              <Image source={mapArt} style={{ flex: 1 }} contentFit="cover" />
-            </Pressable>
-            <View className="flex-1">
-              <View className="flex-row items-center gap-1.5">
-                <Glyph name="harp" size={16} color={c.gold} />
-                <T v="label" className="text-primary">
-                  Éire · Pas Taistil
+        <PassportMap
+          stamped={roam.stamped}
+          footer={
+            <>
+              <View className="flex-row items-center gap-1 rounded-full border border-gold/30 bg-gold-container px-2.5 py-1">
+                <Icon name="auto_awesome" size={14} color={c.gold} filled />
+                <T v="mono" className="text-gold">
+                  {percent}%
                 </T>
               </View>
-              <T v="headline">Ireland Passport</T>
-              <T v="italic" className="text-muted-foreground">
-                Go n-éirí an bóthar leat
-              </T>
-            </View>
-            <View className="flex-row items-center gap-1 rounded-full border border-gold/30 bg-gold-container px-2.5 py-1">
-              <Icon name="auto_awesome" size={14} color={c.gold} filled />
-              <T v="mono" className="text-gold">
-                {percent}%
-              </T>
-            </View>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel="Open the map of Ireland"
+                onPress={() => router.navigate("/explore")}
+                className="min-h-[44px] justify-center active:opacity-70"
+              >
+                <View className="h-[30px] flex-row items-center gap-1 rounded-full border border-border bg-card/95 pl-3 pr-1.5">
+                  <T v="label" className="text-foreground">
+                    Open map
+                  </T>
+                  <Icon name="chevron_right" size={16} color={c.mutedForeground} />
+                </View>
+              </Pressable>
+            </>
+          }
+        >
+          <View className="flex-row items-center gap-1.5">
+            <Glyph name="harp" size={16} color={c.gold} />
+            <T v="label" className="text-primary">
+              {lang.ga("Éire · Pas Taistil", "Travel Pass")}
+            </T>
+          </View>
+          <T v="headline">Ireland Passport</T>
+          <T v="italic" className="text-muted-foreground">
+            {lang.ga("Go n-éirí an bóthar leat", "May the road rise to meet you")}
+          </T>
+        </PassportMap>
+        <Panel className="gap-3">
+          <View className="flex-row items-center justify-between gap-3">
+            <T v="labelLg" className="flex-1">
+              {count} of {TOTAL_COUNTIES} counties stamped
+            </T>
+            <T className="text-muted-foreground">Tap any seal</T>
           </View>
           <View
             className="h-[8px] overflow-hidden rounded-full bg-surface-highest"
@@ -129,187 +104,183 @@ export default function PassportScreen() {
           >
             <View className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
           </View>
-          <View className="flex-row items-center justify-between">
-            <T className="text-muted-foreground">
-              {count} of {TOTAL_COUNTIES} counties stamped
-            </T>
-            <Pressable accessibilityRole="link" hitSlop={12} onPress={() => router.navigate("/explore")} className="active:opacity-70">
-              <T v="labelLg" className="text-primary">
-                Open map
-              </T>
-            </Pressable>
-          </View>
+          <PillButton size="md" tone="gold" icon="share" label="Share passport" onPress={() => router.push("/share?kind=passport")} />
         </Panel>
+      </View>
+
+      <View className="gap-3 px-4">
+        <SectionTitle
+          title="County Stamps"
+          trailing={
+            <T v="mono" className="text-gold">
+              {count} / {TOTAL_COUNTIES}
+            </T>
+          }
+        />
+        {/* Always on the page, so the tiles keep their width when every province is folded away. */}
+        <View className="mx-4" onLayout={(e) => setGridW(e.nativeEvent.layout.width - 2)} />
+        {pages.map((page) => {
+          const open = !folded.includes(page.name);
+          return (
+            <Panel key={page.name} className="gap-3">
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={`${page.name}, ${page.stamped} of ${page.total} counties stamped. ${open ? "Hide" : "Show"} its stamps`}
+                onPress={() => {
+                  tick();
+                  setFolded((f) => (open ? [...f, page.name] : f.filter((n) => n !== page.name)));
+                }}
+                className="min-h-[44px] flex-row items-center gap-3 active:opacity-70"
+              >
+                <WaxSeal size={40} province={page.name} stamped icon={PROVINCE_ICON[page.name]} />
+                <View className="flex-1">
+                  <T v="titleLg">{page.name}</T>
+                  <T v="small" className="text-muted-foreground">
+                    {page.complete ? "Every county stamped" : lang.english ? `${page.total - page.stamped} still to stamp` : page.irish}
+                  </T>
+                </View>
+                <T v="mono" className={page.complete ? "text-primary" : "text-gold"}>
+                  {page.stamped} / {page.total}
+                </T>
+                <View style={{ transform: [{ rotate: open ? "-90deg" : "90deg" }] }}>
+                  <Icon name="chevron_right" size={18} color={c.mutedForeground} />
+                </View>
+              </Pressable>
+              <View className="h-[4px] overflow-hidden rounded-full bg-surface-highest">
+                <View className="h-full rounded-full bg-primary" style={{ width: `${(page.stamped / page.total) * 100}%` }} />
+              </View>
+              {open && tile > 0 ? (
+                <View className="flex-row flex-wrap gap-2">
+                  {page.counties.map((county) => {
+                    const stamped = isStamped(county);
+                    return (
+                      <PressSpring
+                        key={county.name}
+                        accessibilityRole="link"
+                        accessibilityLabel={`Co. ${county.name}, ${stamped ? "stamped" : "not stamped yet"}. See details`}
+                        onPress={() => router.push(`/stamp/${county.name}`)}
+                        style={{ width: tile }}
+                      >
+                        <View
+                          className={cn(
+                            "min-h-[120px] items-center justify-center gap-1 rounded-card border p-2",
+                            stamped ? "border-border bg-surface-high" : "border-dashed border-border bg-surface-low",
+                          )}
+                        >
+                          <View style={stamped ? { transform: [{ rotate: `${sealTilt(county.name)}deg` }] } : undefined}>
+                            <WaxSeal
+                              size={Math.min(72, tile - 20)}
+                              province={county.province}
+                              stamped={stamped}
+                              icon={county.icon ?? PROVINCE_ICON[county.province]}
+                            />
+                          </View>
+                          <T v="labelLg" className={cn("text-center", stamped ? "" : "text-muted-foreground")}>
+                            {county.name}
+                          </T>
+                          {stamped && !lang.english ? (
+                            <T v="small" className="text-center text-muted-foreground">
+                              {county.irish}
+                            </T>
+                          ) : null}
+                        </View>
+                      </PressSpring>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </Panel>
+          );
+        })}
+        <T className="text-muted-foreground">Tap a county to see how its stamp is earned.</T>
       </View>
 
       <View className="gap-3">
         <View className="px-4">
           <SectionTitle
-            title="County Stamps"
+            title="Badges"
             trailing={
               <T v="mono" className="text-gold">
-                {count} / {TOTAL_COUNTIES}
+                {earnedCount} / {BADGES.length}
               </T>
             }
           />
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-          {chips.map((chip) => (
-            <Chip
-              key={chip.key}
-              label={chip.label}
-              selected={filter === chip.key}
-              onPress={() => {
-                tick();
-                setFilter(chip.key);
-                setChosen(null);
-              }}
-            />
-          ))}
-        </ScrollView>
+        <View className="flex-row gap-2 px-4">
+          <Chip
+            label={`Earned (${earnedCount})`}
+            selected={badgeFilter === "earned"}
+            onPress={() => {
+              tick();
+              setBadgeFilter("earned");
+            }}
+          />
+          <Chip
+            label={`All (${BADGES.length})`}
+            selected={badgeFilter === "all"}
+            onPress={() => {
+              tick();
+              setBadgeFilter("all");
+            }}
+          />
+        </View>
 
         <View className="px-4">
           <Panel className="gap-3">
             <View className="flex-row items-center justify-between border-b border-border pb-2">
               <View className="flex-row items-center gap-1.5">
                 <Glyph name="shamrock" size={16} color={c.primary} />
-                <T v="label">Official Ink Seals</T>
+                <T v="label">{lang.ga("Suaitheantais", "Your Badges")}</T>
               </View>
-              <View className="flex-row items-center gap-1.5">
-                <Avatar source={finnCelebrate} size={24} />
-                <T v="label" className="text-primary">
-                  Maith thú!
-                </T>
-              </View>
+              <T v="label" className="text-primary">
+                {BADGES.length - earnedCount} still to earn
+              </T>
             </View>
 
-            <View className="flex-row flex-wrap gap-2" onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
+            <View className="flex-row flex-wrap gap-2">
               {tile > 0
-                ? shown.map((county) => {
-                    const stamped = isStamped(county);
-                    const theme = seal[county.province];
-                    const on = focus?.name === county.name;
+                ? shownBadges.map((b) => {
+                    const earned = isEarned(b);
                     return (
-                      <Pressable
-                        key={county.name}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Co. ${county.name}, ${stamped ? "stamped" : "not stamped yet"}`}
-                        accessibilityState={{ selected: on }}
-                        onPress={() => setChosen(county.name)}
+                      <PressSpring
+                        key={b.id}
+                        accessibilityRole="link"
+                        accessibilityLabel={`${b.name}, ${earned ? "earned" : "not earned yet"}. See how it's earned`}
+                        onPress={() => router.push(`/badge/${b.id}`)}
                         style={{ width: tile }}
-                        className={cn(
-                          "min-h-[96px] items-center justify-center gap-1 rounded-card border p-2 active:opacity-80",
-                          stamped ? cn("bg-surface-high", theme.border) : "border-dashed border-border bg-surface-low",
-                          on && "border-gold",
-                        )}
                       >
-                        {stamped ? (
+                        <View
+                          className={cn(
+                            "min-h-[112px] items-center justify-center gap-1 rounded-card border p-2",
+                            earned ? "border-border bg-surface-high" : "border-dashed border-border bg-surface-low",
+                          )}
+                        >
+                        {earned ? (
                           <View className="absolute right-2 top-2">
                             <Glyph name="spark" size={9} color={c.gold} />
                           </View>
                         ) : null}
-                        <View className={cn("h-[40px] w-[40px] items-center justify-center rounded-full", stamped ? theme.fill : "bg-card")}>
-                          <Icon
-                            name={stamped ? (county.icon ?? PROVINCE_ICON[county.province]) : "lock"}
-                            size={20}
-                            color={stamped ? c.primaryForeground : c.outline}
-                            filled={stamped}
-                          />
-                        </View>
-                        <T v="labelLg" className={cn("text-center", stamped ? "" : "text-muted-foreground")}>
-                          {county.name}
+                        <BadgePin size={60} badge={b} earned={earned} />
+                        <T v="labelLg" className={cn("text-center", earned ? "" : "text-muted-foreground")}>
+                          {b.name}
                         </T>
-                        {stamped && roam.prefs.gaeilge ? (
+                        {earned ? (
                           <T v="small" className="text-center text-muted-foreground">
-                            {county.irish}
+                            {lang.plain(b.sub)}
                           </T>
                         ) : null}
-                      </Pressable>
+                        </View>
+                      </PressSpring>
                     );
                   })
                 : null}
             </View>
 
-            {focus ? (
-              <View className="flex-row items-center gap-3 border-t border-border pt-3">
-                <View
-                  className={cn(
-                    "h-[40px] w-[40px] items-center justify-center rounded-full",
-                    isStamped(focus) ? seal[focus.province].fill : "bg-surface-high",
-                  )}
-                >
-                  <Icon
-                    name={isStamped(focus) ? (focus.icon ?? PROVINCE_ICON[focus.province]) : "explore"}
-                    size={20}
-                    color={isStamped(focus) ? c.primaryForeground : c.mutedForeground}
-                    filled={isStamped(focus)}
-                  />
-                </View>
-                <View className="flex-1">
-                  <T v="titleLg">
-                    Co. {focus.name}
-                    {roam.prefs.gaeilge ? ` · ${focus.irish}` : ""}
-                  </T>
-                  <T v="label" className="text-muted-foreground">
-                    {focus.province} · {note(focus)}
-                  </T>
-                </View>
-                {placesIn(focus) ? (
-                  <Pressable
-                    accessibilityRole="link"
-                    hitSlop={12}
-                    onPress={() => router.navigate(`/explore?county=${focus.name.toLowerCase()}`)}
-                    className="active:opacity-70"
-                  >
-                    <T v="labelLg" className="text-primary">
-                      Map
-                    </T>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : (
-              <T className="text-muted-foreground">No stamps here yet. Open the map to find a challenge.</T>
-            )}
-          </Panel>
-        </View>
-      </View>
-
-      <View className="gap-3 px-4">
-        <SectionTitle
-          title="Badges · Suaitheantais"
-          trailing={
-            <T v="mono" className="text-gold">
-              {badges.filter((b) => b.earned).length} / {badges.length}
+            <T className="text-muted-foreground">
+              {shownBadges.length > 0 ? "Tap a badge to see how it's earned." : "No badges yet. Choose All to see what you can earn."}
             </T>
-          }
-        />
-        <View className="flex-row flex-wrap gap-2">
-          {badges.map((b) => (
-            <View
-              key={b.name}
-              accessibilityLabel={`${b.name}, ${b.earned ? "earned" : "not earned yet"}`}
-              style={{ width: "31.8%" }}
-              className={cn(
-                "min-h-[136px] items-center justify-center gap-1 rounded-hero border p-2",
-                b.earned ? "border-border bg-card" : "border-dashed border-border bg-surface-low",
-              )}
-            >
-              {b.earned ? (
-                <View className="absolute right-3 top-3">
-                  <Glyph name="spark" size={10} color={c.gold} />
-                </View>
-              ) : null}
-              <View className={cn("h-[52px] w-[52px] items-center justify-center rounded-full border", b.earned ? b.ring : "border-border bg-card")}>
-                <Glyph name={b.glyph} size={26} color={b.earned ? b.ink : c.outline} />
-              </View>
-              <T v="labelLg" className={cn("text-center", b.earned ? "" : "text-muted-foreground")}>
-                {b.name}
-              </T>
-              <T v="small" className="text-center text-muted-foreground">
-                {b.sub}
-              </T>
-            </View>
-          ))}
+          </Panel>
         </View>
       </View>
     </ScrollView>

@@ -14,6 +14,8 @@ if (!url || !key) {
 }
 
 type KV = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+// expo-sqlite installs this one above, so it does exist on a phone.
+// eslint-disable-next-line no-restricted-properties
 const storage = (globalThis as unknown as { localStorage: KV }).localStorage;
 
 export const supabase = createClient(url, key, {
