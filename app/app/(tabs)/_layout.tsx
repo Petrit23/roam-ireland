@@ -1,11 +1,20 @@
 import { NativeTabs } from "expo-router/native-tabs";
 
 import { usePlatformTabsOptions } from "@/components/native";
+import { TabsGate } from "@/components/roam/TabsGate";
 import { tabs } from "@/lib/tabs";
 import { useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 
 export default function TabsLayout() {
+  return (
+    <TabsGate>
+      <RoamTabs />
+    </TabsGate>
+  );
+}
+
+function RoamTabs() {
   const options = usePlatformTabsOptions();
   const c = useThemeColors();
   // The Friends tab counts the friend requests waiting for your answer.

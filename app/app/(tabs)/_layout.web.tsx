@@ -2,11 +2,20 @@ import { Tabs } from "expo-router/js-tabs";
 
 import { FloatingTabBar } from "@/components/floating-tab-bar";
 import { Icon } from "@/components/roam/Icon";
+import { TabsGate } from "@/components/roam/TabsGate";
 import { tabs } from "@/lib/tabs";
 import { useRoam } from "@/lib/store";
 import { useThemeColors } from "@/lib/theme";
 
 export default function TabsLayout() {
+  return (
+    <TabsGate>
+      <RoamTabs />
+    </TabsGate>
+  );
+}
+
+function RoamTabs() {
   const c = useThemeColors();
   // The Friends tab counts the friend requests waiting for your answer.
   const waiting = useRoam().incomingList.length;
